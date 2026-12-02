@@ -1,0 +1,291 @@
+/* ═══════════════════════════════════════════════════════════════
+   Social building blocks (M2-4): avatar, follow, like, comments,
+   save-dish, review post.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Avatar ── */
+.kk-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--kk-orange-light);
+  color: var(--kk-orange);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.kk-avatar--sm { width: 32px; height: 32px; font-size: 13px; }
+.kk-avatar--md { width: 40px; height: 40px; font-size: 16px; }
+.kk-avatar--lg { width: 72px; height: 72px; font-size: 28px; }
+
+/* ── Person row (search results, suggestions, follower lists) ── */
+.kk-person {
+  display: flex;
+  align-items: center;
+  gap: var(--kk-space-3);
+  padding: var(--kk-space-2) 0;
+}
+
+.kk-person + .kk-person {
+  border-top: 1px solid var(--kk-border-light);
+}
+
+.kk-person__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.kk-person__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--kk-text);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kk-person__name:hover { color: var(--kk-orange); }
+
+.kk-person__meta {
+  font-family: var(--kk-font-mono);
+  font-size: 11px;
+  color: var(--kk-text-muted);
+}
+
+/* ── Follow buttons ── */
+.kk-follow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kk-space-2);
+}
+
+.kk-follow__count {
+  font-family: var(--kk-font-mono);
+  font-size: 12px;
+  color: var(--kk-text-muted);
+}
+
+/* ── Like / comment action bar ── */
+.kk-social-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--kk-space-2);
+  margin-top: var(--kk-space-3);
+  padding-top: var(--kk-space-3);
+  border-top: 1px solid var(--kk-border-light);
+}
+
+.kk-social-bar__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: var(--kk-radius-pill);
+  background: transparent;
+  color: var(--kk-text-secondary);
+  font-family: var(--kk-font-body);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.kk-social-bar__btn:hover { background: var(--kk-bg); }
+.kk-social-bar__btn:disabled { cursor: default; opacity: 0.6; }
+
+.kk-social-bar__btn--liked {
+  color: var(--kk-orange);
+  font-weight: 600;
+}
+
+.kk-social-bar__btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ── Comment thread ── */
+.kk-comments {
+  margin-top: var(--kk-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--kk-space-3);
+}
+
+.kk-comment {
+  display: flex;
+  gap: var(--kk-space-2);
+}
+
+.kk-comment__bubble {
+  flex: 1;
+  min-width: 0;
+  padding: var(--kk-space-2) var(--kk-space-3);
+  background: var(--kk-bg);
+  border-radius: var(--kk-radius-sm);
+}
+
+.kk-comment__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--kk-space-2);
+}
+
+.kk-comment__time {
+  font-family: var(--kk-font-mono);
+  font-size: 11px;
+  color: var(--kk-text-muted);
+}
+
+.kk-comment__delete {
+  margin-left: auto;
+  border: none;
+  background: none;
+  color: var(--kk-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.kk-comment__delete:hover { color: var(--kk-red); }
+
+.kk-comment__text {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--kk-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.kk-comments__form {
+  display: flex;
+  gap: var(--kk-space-2);
+}
+
+.kk-comments__form .kk-input {
+  flex: 1;
+  height: 36px;
+  font-size: 13px;
+}
+
+.kk-comments__hint {
+  font-size: 13px;
+  color: var(--kk-text-muted);
+}
+
+/* ── Inline error (smaller than the form .kk-error) ── */
+.kk-social-error {
+  font-size: 12px;
+  color: var(--kk-red);
+}
+
+/* ── Save dish ── */
+.kk-save-dish {
+  position: relative;
+  display: inline-block;
+}
+
+.kk-save-dish__pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 240px;
+  padding: var(--kk-space-3);
+  background: var(--kk-white);
+  border: 1px solid var(--kk-border);
+  border-radius: var(--kk-radius-sm);
+  box-shadow: var(--kk-shadow-md);
+}
+
+.kk-save-dish__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--kk-text-secondary);
+  margin-bottom: var(--kk-space-2);
+}
+
+.kk-save-dish__option {
+  display: flex;
+  align-items: center;
+  gap: var(--kk-space-2);
+  width: 100%;
+  padding: 6px var(--kk-space-2);
+  border: none;
+  border-radius: var(--kk-radius-sm);
+  background: transparent;
+  font-family: var(--kk-font-body);
+  font-size: 13px;
+  color: var(--kk-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.kk-save-dish__option:hover { background: var(--kk-bg); }
+
+.kk-save-dish__check {
+  width: 16px;
+  color: var(--kk-orange);
+  font-weight: 700;
+}
+
+.kk-save-dish__new {
+  display: flex;
+  gap: var(--kk-space-2);
+  margin-top: var(--kk-space-2);
+  padding-top: var(--kk-space-2);
+  border-top: 1px solid var(--kk-border-light);
+}
+
+.kk-save-dish__new .kk-input {
+  flex: 1;
+  height: 32px;
+  font-size: 12px;
+}
+
+/* ── Review post (feed + profile) ── */
+.kk-review-post__top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--kk-space-2);
+}
+
+.kk-review-post__dish {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--kk-text);
+}
+
+.kk-review-post__comment {
+  margin-top: var(--kk-space-2);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--kk-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.kk-review-post__reply {
+  margin-top: var(--kk-space-2);
+  padding: var(--kk-space-2) var(--kk-space-3);
+  border-left: 3px solid var(--kk-blue);
+  background: var(--kk-blue-light);
+  border-radius: var(--kk-radius-sm);
+  font-size: 13px;
+  color: var(--kk-text-secondary);
+}
+
+.kk-review-post__link {
+  display: inline-block;
+  margin-top: var(--kk-space-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--kk-orange);
+  text-decoration: none;
+}
+
+.kk-review-post__link:hover { color: var(--kk-orange-hover); }

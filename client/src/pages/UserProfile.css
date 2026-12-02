@@ -1,0 +1,63 @@
+/* ═══════════════════════════════════════════════════════════════
+   Public user profile (M2-4)
+   ═══════════════════════════════════════════════════════════════ */
+
+.kk-profile__header {
+  display: flex;
+  align-items: center;
+  gap: var(--kk-space-5);
+  margin-bottom: var(--kk-space-5);
+}
+
+.kk-profile__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.kk-profile__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kk-space-4);
+  margin-top: var(--kk-space-2);
+  font-size: 13px;
+  color: var(--kk-text-secondary);
+}
+
+.kk-profile__stats strong {
+  color: var(--kk-text);
+}
+
+.kk-profile__tabs {
+  margin-bottom: var(--kk-space-4);
+}
+
+.kk-profile__stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kk-space-3);
+}
+
+.kk-profile__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--kk-space-4);
+}
+
+.kk-profile__empty {
+  text-align: center;
+  color: var(--kk-text-muted);
+  font-size: 14px;
+  padding: var(--kk-space-8);
+}
+
+.kk-profile__loading {
+  color: var(--kk-text-muted);
+  font-size: 14px;
+}
+
+@media (max-width: 767px) {
+  .kk-profile__header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

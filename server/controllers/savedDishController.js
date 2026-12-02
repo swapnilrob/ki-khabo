@@ -1,6 +1,14 @@
 import asyncHandler from "express-async-handler";
 import SavedDish from "../models/SavedDish.js";
 import Dish from "../models/Dish.js";
+import { assertValidId, cleanString } from "../utils/validate.js";
+
+const DISH_FIELDS = "name price imageUrl restaurant";
+const populateDish = {
+  path: "dish",
+  select: DISH_FIELDS,
+  populate: { path: "restaurant", select: "businessName city" },
+};
 
 // Shape a saved-dish entry for the client (dish populated with the basics)
 const publicSavedDish = (s) => ({
@@ -12,9 +20,13 @@ const publicSavedDish = (s) => ({
         name: s.dish.name,
         price: s.dish.price,
         imageUrl: s.dish.imageUrl,
-        restaurant: s.dish.restaurant,
+        restaurant: s.dish.restaurant?._id
+          ? { id: s.dish.restaurant._id, businessName: s.dish.restaurant.businessName, city: s.dish.restaurant.city }
+          : s.dish.restaurant
+            ? { id: s.dish.restaurant }
+            : null,
       }
-    : s.dish, // populated vs raw ObjectId
+    : null,
   createdAt: s.createdAt,
 });
 
@@ -22,12 +34,8 @@ const publicSavedDish = (s) => ({
 // @route  POST /api/saved-dishes
 // @access Private (user)
 export const saveDish = asyncHandler(async (req, res) => {
-  const { dish, collectionName } = req.body;
-
-  if (!dish) {
-    res.status(400);
-    throw new Error("A dish id is required");
-  }
+  const { dish } = req.body;
+  assertValidId(dish, res, "dish id");
 
   const existingDish = await Dish.findById(dish);
   if (!existingDish) {
@@ -35,7 +43,7 @@ export const saveDish = asyncHandler(async (req, res) => {
     throw new Error("Dish not found");
   }
 
-  const name = (collectionName || "Favorites").trim();
+  const name = cleanString(req.body.collectionName) || "Favorites";
 
   // Friendly duplicate check (the unique index is the real guarantee)
   const dupe = await SavedDish.findOne({
@@ -53,15 +61,16 @@ export const saveDish = asyncHandler(async (req, res) => {
     dish,
     collectionName: name,
   });
-  await saved.populate("dish", "name price imageUrl restaurant");
+  await saved.populate(populateDish);
 
-  res.status(201).json({ success: true, saved: publicSavedDish(saved) }); 
+  res.status(201).json({ success: true, saved: publicSavedDish(saved) });
 });
 
 // @desc   Remove a dish from a collection
 // @route  DELETE /api/saved-dishes/:id
 // @access Private (owner of that saved entry)
 export const unsaveDish = asyncHandler(async (req, res) => {
+  assertValidId(req.params.id, res, "saved dish id");
   const saved = await SavedDish.findById(req.params.id);
   if (!saved) {
     res.status(404);
@@ -81,17 +90,14 @@ export const unsaveDish = asyncHandler(async (req, res) => {
 // @access Private (user)
 export const getMySavedDishes = asyncHandler(async (req, res) => {
   const filter = { user: req.user._id };
-  if (req.query.collection) filter.collectionName = req.query.collection.trim();
+  const collection = cleanString(req.query.collection);
+  if (collection) filter.collectionName = collection;
 
-  const saved = await SavedDish.find(filter)
-    .populate("dish", "name price imageUrl restaurant")
-    .sort({ createdAt: -1 });
+  const saved = await SavedDish.find(filter).populate(populateDish).sort({ createdAt: -1 });
 
-  res.json({
-    success: true,
-    count: saved.length,
-    saved: saved.map(publicSavedDish),
-  });
+  // A dish the owner deleted leaves a dangling save — hide it
+  const visible = saved.filter((s) => s.dish).map(publicSavedDish);
+  res.json({ success: true, count: visible.length, saved: visible });
 });
 
 // @desc   Current user's collection names + dish counts
@@ -99,5 +105,18 @@ export const getMySavedDishes = asyncHandler(async (req, res) => {
 // @access Private (user)
 export const getMyCollections = asyncHandler(async (req, res) => {
   const collections = await SavedDish.getCollectionsSummary(req.user._id);
-  res.json({ success: true, collections });
-}); 
+  const total = collections.reduce((sum, c) => sum + c.count, 0);
+  res.json({ success: true, total, collections });
+});
+
+// @desc   Lightweight "what have I saved" lookup for menu pages
+//         → [{ id, dish, collectionName }]
+// @route  GET /api/saved-dishes/ids
+// @access Private (user)
+export const getMySavedIds = asyncHandler(async (req, res) => {
+  const saved = await SavedDish.find({ user: req.user._id }).select("dish collectionName").lean();
+  res.json({
+    success: true,
+    saved: saved.map((s) => ({ id: s._id, dish: s.dish, collectionName: s.collectionName })),
+  });
+});

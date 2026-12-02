@@ -9,6 +9,8 @@ import ReviewForm from "../components/ReviewForm";
 import { fetchRestaurantReviews, checkReviewEligibility } from "../api/reviews";
 import { placeOrder, reserveTable } from "../api/orders";
 import { useAuth } from "../context/AuthContext";
+import { getMySavedIds } from "../api/community";
+import RestaurantFollowButton from "../components/social/RestaurantFollowButton";
 import "../styles/menu.css"; // dish-card / tag / nutrition classes used by DishCard
 import "./RestaurantProfile.css";
 
@@ -19,7 +21,10 @@ export default function RestaurantProfile() {
   const { id } = useParams();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  // Which restaurant id the current data/error belongs to — loading is derived
+  // from it, so no synchronous setState is needed inside the effect.
+  const [loadedFor, setLoadedFor] = useState(null);
+  const loading = loadedFor !== id;
   const [reviews, setReviews] = useState([]);
   const [reviewMeta, setReviewMeta] = useState({ average: 0, count: 0 });
   const [activeTab, setActiveTab] = useState(ALL_TAB);
@@ -49,11 +54,10 @@ export default function RestaurantProfile() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     fetchRestaurantProfile(id)
-      .then((res) => { if (!cancelled) setData(res); })
+      .then((res) => { if (!cancelled) { setData(res); setError(""); } })
       .catch((err) => { if (!cancelled) setError(err.response?.data?.message || "Could not load restaurant"); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .finally(() => { if (!cancelled) setLoadedFor(id); });
     return () => { cancelled = true; };
   }, [id]);
 
@@ -82,6 +86,23 @@ export default function RestaurantProfile() {
         setEligibleDishIds([]);
       });
   }, [id, user]);
+
+  // Saved dishes (M2-4) — dishId → [{ id, collectionName }]
+  const [savedByDish, setSavedByDish] = useState({});
+
+  useEffect(() => {
+    if (!user || user.role !== "user") return;
+    getMySavedIds()
+      .then((res) => {
+        const map = {};
+        for (const s of res.saved) (map[s.dish] ||= []).push(s);
+        setSavedByDish(map);
+      })
+      .catch(() => setSavedByDish({}));
+  }, [user]);
+
+  const handleSavedChange = (dishId, entries) =>
+    setSavedByDish((prev) => ({ ...prev, [dishId]: entries }));
 
   const handleNewReview = (newReview) => {
     const enriched = { ...newReview, user: { name: user.name } };
@@ -177,6 +198,10 @@ export default function RestaurantProfile() {
           <span className="kk-rp__price">{restaurant.priceRange}</span>
         </div>
 
+        <div className="kk-rp__follow">
+          <RestaurantFollowButton restaurantId={restaurant.id} />
+        </div>
+
         <div className="kk-rp__rating">
           {restaurant.averageRating > 0 ? (
             <StarRating value={restaurant.averageRating} count={restaurant.totalReviews} size="md" />
@@ -259,6 +284,8 @@ export default function RestaurantProfile() {
                     cartQty={cart[dishId] || 0}
                     onAddToCart={isCustomer ? handleAddToCart : undefined}
                     canReviewDish={eligibleDishIds.includes(dishId)}
+                savedEntries={savedByDish[dishId] || []}
+                onSavedChange={user?.role === "user" ? handleSavedChange : undefined}
                   />
                 );
               })}

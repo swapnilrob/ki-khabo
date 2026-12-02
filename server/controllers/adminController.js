@@ -5,6 +5,7 @@ import Settings from "../models/Settings.js";
 import notify from "../utils/notify.js";
 import { applicationDecisionEmail } from "../utils/emailTemplates.js";
 import Review from "../models/Review.js";
+import { deleteSocialFor } from "../utils/socialEngagement.js";
 import Dish from "../models/Dish.js";
 import Order from "../models/Order.js";
 
@@ -193,6 +194,7 @@ export const removeReview = asyncHandler(async (req, res) => {
 
   const restaurantId = review.restaurant;
   await review.deleteOne();
+  await deleteSocialFor("review", review._id); // M2-4 likes & comments
 
   // Recalculate the restaurant's average rating
   await Review.syncRestaurantRating(restaurantId);

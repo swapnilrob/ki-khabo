@@ -15,7 +15,9 @@ import AdminDashboard from "./pages/AdminDashboard";
 import ReviewDemo from "./pages/ReviewDemo"; 
 import Feed from "./pages/Feed";
 import SavedDishes from "./pages/SavedDishes";
-import FoodLists from "./pages/FoodLists"; 
+import FoodLists from "./pages/FoodLists";
+import FoodListDetail from "./pages/FoodListDetail";
+import UserProfile from "./pages/UserProfile";
 
 import RestaurantList from "./pages/RestaurantList";
 import RestaurantProfile from "./pages/RestaurantProfile";
@@ -130,6 +132,8 @@ export default function App() {
       <Route path="/feed" element={<ProtectedRoute allow={["user"]}><Feed /></ProtectedRoute>} />
       <Route path="/saved-dishes" element={<ProtectedRoute allow={["user"]}><SavedDishes /></ProtectedRoute>} />
       <Route path="/food-lists" element={<FoodLists />} />
+      <Route path="/food-lists/:id" element={<FoodListDetail />} />
+      <Route path="/users/:id" element={<UserProfile />} />
       {/* M2-2 — Noman */}
       <Route
         path="/app/recommendations"

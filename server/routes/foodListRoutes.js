@@ -3,6 +3,7 @@ import {
   createFoodList,
   getPublicFoodLists,
   getMyFoodLists,
+  getUserFoodLists,
   getFoodListById,
   updateFoodList,
   deleteFoodList,
@@ -14,11 +15,14 @@ import { protect, authorize, optionalAuth } from "../middleware/authMiddleware.j
 const router = express.Router();
 
 // ── Public browse (discover page — anyone can browse curated lists) ──
-router.get("/", getPublicFoodLists);
+router.get("/", optionalAuth, getPublicFoodLists);
 
 // ── Logged-in user's own lists ──
 router.get("/mine", protect, authorize("user"), getMyFoodLists);
 router.post("/", protect, authorize("user"), createFoodList);
+
+// ── A user's lists, for their profile page ──
+router.get("/user/:userId", optionalAuth, getUserFoodLists);
 
 // ── Single list (optionalAuth so a private list's owner can still view it) ──
 router.get("/:id", optionalAuth, getFoodListById);
@@ -29,4 +33,4 @@ router.delete("/:id", protect, authorize("user"), deleteFoodList);
 router.post("/:id/items", protect, authorize("user"), addItemToList);
 router.delete("/:id/items/:itemId", protect, authorize("user"), removeItemFromList);
 
-export default router; 
+export default router;

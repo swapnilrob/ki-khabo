@@ -1,0 +1,56 @@
+.kk-list-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kk-space-3);
+}
+
+.kk-list-card__link {
+  flex: 1;
+  color: inherit;
+  text-decoration: none;
+}
+
+.kk-list-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--kk-space-2);
+}
+
+.kk-list-card__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--kk-text);
+}
+
+.kk-list-card__desc {
+  margin-top: var(--kk-space-1);
+  font-size: 13px;
+  color: var(--kk-text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.kk-list-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kk-space-2);
+}
+
+.kk-list-card__meta {
+  font-family: var(--kk-font-mono);
+  font-size: 11px;
+  color: var(--kk-text-muted);
+}
+
+.kk-list-card__owner {
+  color: var(--kk-text-secondary);
+  text-decoration: none;
+}
+
+.kk-list-card__owner:hover {
+  color: var(--kk-orange);
+}

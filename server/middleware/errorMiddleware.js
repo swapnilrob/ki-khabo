@@ -12,6 +12,10 @@ export const errorHandler = (err, req, res, next) => {
     message = Object.values(err.errors).map((e) => e.message).join(", ");
     res.status(400);
   }
+  if (err.name === "CastError") {
+    message = `Invalid ${err.path || "id"}`;
+    res.status(400);
+  }
   if (err.code === 11000) {
     message = `Duplicate value for: ${Object.keys(err.keyValue).join(", ")}`;
     res.status(409);

@@ -1,13 +1,18 @@
 import asyncHandler from "express-async-handler";
 import Restaurant from "../models/Restaurant.js";
+import { escapeRegex } from "../utils/validate.js";
 
-// @desc   Public list — approved and active only
+// @desc   Public list — approved and active only. Optional ?search= matches
+//         the business name (used by the food-list "add item" picker).
 // @route  GET /api/restaurants
 export const getPublicRestaurants = asyncHandler(async (req, res) => {
-  const restaurants = await Restaurant.find({
-    status: "approved",
-    isActive: true,
-  }).select("-tradeLicenseNo -rejectionReason -reviewedBy");
+  const filter = { status: "approved", isActive: true };
+  const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+  if (search) filter.businessName = new RegExp(escapeRegex(search.slice(0, 50)), "i");
+
+  const restaurants = await Restaurant.find(filter)
+    .select("-tradeLicenseNo -rejectionReason -reviewedBy")
+    .limit(search ? 20 : 0);
 
   res.json({ success: true, count: restaurants.length, restaurants });
 });

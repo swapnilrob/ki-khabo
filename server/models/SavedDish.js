@@ -1,10 +1,12 @@
 import mongoose from "mongoose";
 
-// A dish a user has bookmarked into one of their personal (private)
-// collections. Default collection is "Favorites" so saving needs no
-// extra input, but a user can organize into named collections too
-// (e.g. "Weekend Cravings"). Not to be confused with FoodList (M2-4),
-// which is public/curated — this is always private to the saver.
+// A dish a user has bookmarked into one of their personal collections.
+// Default collection is "Favorites" so saving needs no extra input, but a
+// user can organize into named collections too (e.g. "Weekend Cravings").
+// Only the saver can browse/manage their collections, but each save shows
+// up as activity in their followers' feed (M2-4: "view their latest reviews
+// and saved dishes"). Not to be confused with FoodList, which is a curated,
+// publicly discoverable guide.
 const savedDishSchema = new mongoose.Schema(
   {
     user: {

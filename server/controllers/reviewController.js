@@ -3,6 +3,7 @@ import Review from "../models/Review.js";
 import Restaurant from "../models/Restaurant.js";
 import Order from "../models/Order.js";
 import { awardPoints } from "./rewardController.js"; 
+import { deleteSocialFor } from "../utils/socialEngagement.js";
 
 // Shape a review for the client (keeps responses consistent + hides nothing sensitive)
 const publicReview = (r) => ({
@@ -237,6 +238,7 @@ export const deleteReview = asyncHandler(async (req, res) => {
 
   const { restaurant, targetType } = review;
   await review.deleteOne();
+  await deleteSocialFor("review", review._id); // M2-4 likes & comments
 
   if (targetType === "restaurant") {
     await Review.syncRestaurantRating(restaurant);

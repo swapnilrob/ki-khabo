@@ -273,3 +273,8 @@
     padding: var(--kk-space-3) var(--kk-space-4);
   }
 }
+
+/* ── Follow restaurant (M2-4) ── */
+.kk-rp__follow {
+  margin-top: var(--kk-space-2);
+}

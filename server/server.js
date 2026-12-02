@@ -16,6 +16,9 @@ import followRoutes from "./routes/followRoutes.js";
 import savedDishRoutes from "./routes/savedDishRoutes.js";
 import foodListRoutes from "./routes/foodListRoutes.js";
 import feedRoutes from "./routes/feedRoutes.js";
+import restaurantFollowRoutes from "./routes/restaurantFollowRoutes.js";
+import socialRoutes from "./routes/socialRoutes.js";
+import userProfileRoutes from "./routes/userProfileRoutes.js";
 import nutritionRoutes from "./routes/nutritionRoutes.js";
 import recommendationRoutes from "./routes/recommendationRoutes.js";
 import analyticsRoutes from "./routes/analyticsRoutes.js";
@@ -53,6 +56,9 @@ app.use("/api/follows", followRoutes);                 // Shakib (M2-4)
 app.use("/api/saved-dishes", savedDishRoutes);         // Shakib (M2-4)
 app.use("/api/food-lists", foodListRoutes);            // Shakib (M2-4)
 app.use("/api/feed", feedRoutes);                      // Shakib (M2-4)
+app.use("/api/restaurant-follows", restaurantFollowRoutes); // M2-4 — follow restaurants
+app.use("/api/social", socialRoutes);                  // M2-4 — likes & comments
+app.use("/api/users", userProfileRoutes);              // M2-4 — public profiles
 app.use("/api/orders", orderRoutes);                   // Noman (M3-4)
 app.use("/api/meal-planner", mealPlannerRoutes);       // Swapnil (M2-3)
 app.use("/api/analytics", analyticsRoutes);            // Swapnil (M3-3)

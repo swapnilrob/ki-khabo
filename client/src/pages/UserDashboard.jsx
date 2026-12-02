@@ -98,7 +98,7 @@ export default function UserDashboard() {
 
       <h3 className="kk-section-heading">Social</h3>
       <div className="kk-feature-grid">
-        {SOCIAL.map((f) => (
+        {[...SOCIAL, { to: `/users/${user?.id}`, icon: "🙋", label: "My Public Profile", desc: "Your reviews, lists and followers" }].map((f) => (
           <Link key={f.to + f.label} to={f.to} className="kk-feature-link">
             <Card hover className="kk-feature-card">
               <span className="kk-feature-card__icon">{f.icon}</span>

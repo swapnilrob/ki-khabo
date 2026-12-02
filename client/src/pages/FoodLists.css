@@ -1,0 +1,197 @@
+/* ═══════════════════════════════════════════════════════════════
+   Food Lists — browse + detail (M2-4)
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Browse ── */
+.kk-lists__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kk-space-3);
+  margin-bottom: var(--kk-space-4);
+}
+
+.kk-lists__form {
+  margin-bottom: var(--kk-space-5);
+}
+
+.kk-lists__form .kk-section-title {
+  margin-bottom: var(--kk-space-3);
+}
+
+.kk-lists__check {
+  display: flex;
+  align-items: center;
+  gap: var(--kk-space-2);
+  margin-bottom: var(--kk-space-4);
+  font-size: 13px;
+  color: var(--kk-text-secondary);
+}
+
+.kk-lists__search {
+  display: flex;
+  gap: var(--kk-space-2);
+  max-width: 420px;
+  margin-bottom: var(--kk-space-4);
+}
+
+.kk-lists__search .kk-input {
+  flex: 1;
+}
+
+.kk-lists__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--kk-space-4);
+}
+
+.kk-lists__confirm {
+  display: inline-flex;
+  gap: var(--kk-space-1);
+}
+
+.kk-lists__empty {
+  text-align: center;
+  color: var(--kk-text-muted);
+  font-size: 14px;
+  padding: var(--kk-space-8);
+}
+
+.kk-lists__muted {
+  font-size: 12px;
+  color: var(--kk-text-muted);
+}
+
+/* ── Detail ── */
+.kk-list-detail__back {
+  margin-bottom: var(--kk-space-3);
+}
+
+.kk-list-detail__header {
+  margin-bottom: var(--kk-space-4);
+}
+
+.kk-list-detail__header .kk-section-title {
+  margin-bottom: var(--kk-space-3);
+}
+
+.kk-list-detail__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--kk-space-3);
+}
+
+.kk-list-detail__by {
+  display: flex;
+  align-items: center;
+  gap: var(--kk-space-2);
+  margin-top: var(--kk-space-3);
+  font-size: 13px;
+  color: var(--kk-text-secondary);
+}
+
+.kk-list-detail__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kk-space-2);
+  margin-top: var(--kk-space-3);
+}
+
+.kk-list-detail__add {
+  margin-bottom: var(--kk-space-4);
+  border: 2px solid var(--kk-orange-light);
+}
+
+.kk-list-detail__add-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--kk-space-3);
+}
+
+.kk-list-detail__add-head .kk-section-title {
+  margin-bottom: 0;
+}
+
+.kk-list-detail__pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: var(--kk-space-3);
+  border: none;
+  border-bottom: 1px solid var(--kk-border-light);
+  background: transparent;
+  font-family: var(--kk-font-body);
+  font-size: 14px;
+  color: var(--kk-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.kk-list-detail__pick:hover {
+  background: var(--kk-bg);
+}
+
+.kk-list-detail__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kk-space-2);
+}
+
+.kk-list-detail__item {
+  display: flex;
+  align-items: center;
+  gap: var(--kk-space-3);
+}
+
+.kk-list-detail__rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--kk-radius-sm);
+  background: var(--kk-orange-light);
+  color: var(--kk-orange);
+  font-family: var(--kk-font-mono);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.kk-list-detail__item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.kk-list-detail__item-title {
+  display: flex;
+  align-items: center;
+  gap: var(--kk-space-2);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.kk-list-detail__item-title a {
+  color: var(--kk-text);
+  text-decoration: none;
+}
+
+.kk-list-detail__item-title a:hover {
+  color: var(--kk-orange);
+}
+
+.kk-list-detail__note {
+  margin-top: 2px;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--kk-text-secondary);
+}
+
+@media (max-width: 767px) {
+  .kk-lists__toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

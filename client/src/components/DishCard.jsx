@@ -6,6 +6,7 @@ import { fetchDishReviews } from "../api/reviews";
 import { logMeal } from "../api/nutrition";
 import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
+import SaveDishButton from "./social/SaveDishButton";
 import "../styles/nutrition.css";
 
 const NUTRIENTS = [
@@ -18,7 +19,9 @@ const NUTRIENTS = [
   ["fiber", "fiber g"],
 ];
 
-export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart, canReviewDish }) {
+// savedEntries / onSavedChange (M2-4): when onSavedChange is passed, a
+// "Save" button lets the user add the dish to their collections.
+export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart, canReviewDish, savedEntries, onSavedChange }) {
   const { user } = useAuth();
   const [expanded, setExpanded] = useState(false);
   const [reviews, setReviews] = useState([]);
@@ -69,6 +72,7 @@ export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart,
       await logMeal(dishId, servings, restaurantId);
       setLogged(true);
     } catch {
+      // logging failed — leave "Logged ✓" hidden so the user can retry
     } finally {
       setLogging(false);
     }
@@ -142,6 +146,11 @@ export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart,
                 </button>
               )}
             </div>
+          )}
+
+          {/* Save to collection (M2-4) */}
+          {onSavedChange && (
+            <SaveDishButton dishId={dishId} entries={savedEntries} onChange={(next) => onSavedChange(dishId, next)} />
           )}
 
           {/* Log Meal */}
