@@ -73,9 +73,12 @@ export default function AdminDashboard() {
     });
 
   useEffect(() => { loadStats(); }, []);
+  // Re-fetch a tab's data when the tab or its filter changes
+  /* eslint-disable react-hooks/exhaustive-deps */
   useEffect(() => { if (tab === "restaurants") loadRestaurants(); }, [tab, restStatus]);
   useEffect(() => { if (tab === "users") loadUsers(); }, [tab, userRole]);
   useEffect(() => { if (tab === "reviews") loadReviews(); }, [tab, onlyFlagged]);
+  /* eslint-enable react-hooks/exhaustive-deps */
   useEffect(() => { if (tab === "nutrition") loadDishes(); }, [tab]);
   useEffect(() => { if (tab === "settings") loadSettings(); }, [tab]);
 

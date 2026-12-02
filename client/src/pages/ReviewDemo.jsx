@@ -14,25 +14,21 @@ export default function ReviewDemo() {
   const [average, setAverage] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await fetchRestaurantReviews(RESTAURANT_ID);
-      setReviews(data.reviews);
-
-      // Compute the ambience average from the restaurant-type reviews
-      const ambience = data.reviews.filter((r) => r.targetType === "restaurant");
-      const avg =
-        ambience.length > 0
-          ? ambience.reduce((sum, r) => sum + r.rating, 0) / ambience.length
-          : null;
-      setAverage(avg);
-    } catch (err) {
-      console.error("Failed to load reviews:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const load = useCallback(
+    () =>
+      fetchRestaurantReviews(RESTAURANT_ID)
+        .then((data) => {
+          setReviews(data.reviews);
+          // Compute the ambience average from the restaurant-type reviews
+          const ambience = data.reviews.filter((r) => r.targetType === "restaurant");
+          setAverage(
+            ambience.length > 0 ? ambience.reduce((sum, r) => sum + r.rating, 0) / ambience.length : null
+          );
+        })
+        .catch((err) => console.error("Failed to load reviews:", err))
+        .finally(() => setLoading(false)),
+    []
+  );
 
   useEffect(() => {
     load();

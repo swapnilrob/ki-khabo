@@ -8,7 +8,7 @@ import {
   sendReminderNow,
   runRemindersCron,
 } from "../controllers/mealPlanController.js";
-import { protect } from "../middleware/authMiddleware.js";
+import { protect, authorize } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
@@ -18,7 +18,7 @@ router.get("/reminders/run", runRemindersCron);
 router.post("/reminders/run", runRemindersCron);
 
 // Every route below requires login
-router.use(protect);
+router.use(protect, authorize("user")); // meal plans belong to food-seekers
 
 router.get("/my-plans", getMyMealPlans);
 router.post("/", createMealPlan);

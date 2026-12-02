@@ -171,16 +171,25 @@ export const verifyCheckout = asyncHandler(async (req, res) => {
 
   // Create subscription record (transactionId is unique, so a second
   // concurrent verify of the same session fails here instead of double-applying)
-  const subscription = await Subscription.create({
-    user: req.user._id,
-    plan,
-    amount: parseInt(amount),
-    paymentMethod: "stripe",
-    transactionId: sessionId,
-    status: "active",
-    startDate,
-    endDate,
-  });
+  let subscription;
+  try {
+    subscription = await Subscription.create({
+      user: req.user._id,
+      plan,
+      amount: parseInt(amount),
+      paymentMethod: "stripe",
+      transactionId: sessionId,
+      status: "active",
+      startDate,
+      endDate,
+    });
+  } catch (err) {
+    // Same session verified twice at once (e.g. React StrictMode runs the
+    // effect twice): the first call activated it — just return that one.
+    if (err.code !== 11000) throw err;
+    const existing = await Subscription.findOne({ transactionId: sessionId });
+    return res.json({ success: true, message: "Subscription already activated", subscription: existing });
+  }
 
   // Activate premium
   const user = await User.findById(req.user._id);

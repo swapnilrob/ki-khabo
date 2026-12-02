@@ -38,6 +38,13 @@ const app = express();
 app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
 app.use(express.json({ limit: "8mb" }));
 app.use(express.urlencoded({ extended: true, limit: "8mb" }));
+// Express 5 leaves req.body undefined when a request has no JSON body
+// (e.g. a PATCH sent without data), so `const { x } = req.body` crashed
+// with a 500. Give every request an empty object instead.
+app.use((req, res, next) => {
+  if (req.body === undefined) req.body = {};
+  next();
+});
 
 app.get("/api/health", (req, res) =>
   res.json({ status: "ok", service: "Ki Khabo API" })

@@ -12,9 +12,10 @@ const getTransporter = () => {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASS,
       },
-      tls: {
-        rejectUnauthorized: false,
-      },
+      // Certificate checks stay ON (turning them off lets anyone on the
+      // network read the Gmail password). Only for a local machine whose
+      // antivirus/proxy re-signs TLS, set EMAIL_TLS_INSECURE=true in .env.
+      tls: { rejectUnauthorized: process.env.EMAIL_TLS_INSECURE !== "true" },
       family: 4,
     });
   }

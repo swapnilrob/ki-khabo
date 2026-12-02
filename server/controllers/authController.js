@@ -5,6 +5,13 @@ import { generateToken } from "../utils/generateToken.js";
 import { DIETARY_PREFERENCES, ALLERGENS } from "../constants/dietaryOptions.js";
 import notify from "../utils/notify.js";
 import { applicationReceivedEmail } from "../utils/emailTemplates.js";
+import { isPremiumActive } from "./rewardController.js";
+
+// Emails are stored lowercase (schema), so look them up the same way —
+// "Swapnil@Mail.com" must find "swapnil@mail.com". Non-strings (e.g. a
+// {"$ne": null} object sent as JSON) are rejected, so they can't reach the query.
+const normEmail = (v) => (typeof v === "string" ? v.trim().toLowerCase() : null);
+const isText = (v) => typeof v === "string" && v.trim().length > 0;
 
 const publicUser = (user) => ({
   id: user._id,
@@ -13,7 +20,8 @@ const publicUser = (user) => ({
   phone: user.phone,
   role: user.role,
   location: user.location,
-  isPremium: user.isPremium,
+  isPremium: isPremiumActive(user), // an expired subscription isn't Premium
+  premiumExpiry: user.premiumExpiry,
   rewardPoints: user.rewardPoints,
   dietaryPreferences: user.dietaryPreferences,
   allergies: user.allergies,
@@ -23,9 +31,10 @@ const publicUser = (user) => ({
 // @route  POST /api/auth/register
 // @access Public
 export const registerUser = asyncHandler(async (req, res) => {
-  const { name, email, phone, password } = req.body;
+  const { name, phone, password } = req.body;
+  const email = normEmail(req.body.email);
 
-  if (!name || !email || !phone || !password) {
+  if (!isText(name) || !email || !isText(phone) || !isText(password)) {
     res.status(400);
     throw new Error("Name, email, phone and password are all required");
   }
@@ -48,14 +57,14 @@ export const registerUser = asyncHandler(async (req, res) => {
 // @route  POST /api/auth/register-owner
 // @access Public
 export const registerOwner = asyncHandler(async (req, res) => {
+  const email = normEmail(req.body.email);
   const {
-    name, email, phone, password,
+    name, phone, password,
     businessName, tradeLicenseNo, cuisineTypes, priceRange,
     address, city, restaurantPhone, openingHours, latitude, longitude,
   } = req.body;
 
-  if (!name || !email || !phone || !password || !businessName ||
-      !tradeLicenseNo || !address || !city) {
+  if (![name, phone, password, businessName, tradeLicenseNo, address, city].every(isText) || !email) {
     res.status(400);
     throw new Error("Please complete all required fields in every step");
   }
@@ -114,9 +123,10 @@ export const registerOwner = asyncHandler(async (req, res) => {
 // @route  POST /api/auth/login
 // @access Public
 export const login = asyncHandler(async (req, res) => {
-  const { email, password } = req.body;
+  const email = normEmail(req.body.email);
+  const { password } = req.body;
 
-  if (!email || !password) {
+  if (!email || !isText(password)) {
     res.status(400);
     throw new Error("Email and password are required");
   }
@@ -175,15 +185,33 @@ export const getMe = asyncHandler(async (req, res) => {
 // @route  PUT /api/auth/me
 // @access Private
 export const updateMe = asyncHandler(async (req, res) => {
-  const { name, phone, location, password, dietaryPreferences, allergies } = req.body;
-  const user = await User.findById(req.user._id);
+  const { name, phone, location, password, currentPassword, dietaryPreferences, allergies } = req.body;
+  const user = await User.findById(req.user._id).select("+password");
 
-  if (name) user.name = name;
-  if (phone) user.phone = phone;
-  if (location !== undefined) user.location = location;
-  if (password) user.password = password;
+  if (isText(name)) user.name = name.trim();
+  if (isText(phone)) user.phone = phone.trim();
+  if (location !== undefined) user.location = typeof location === "string" ? location.trim() : "";
+
+  // Changing the password needs the current one, so a stolen/left-open
+  // session can't lock the real owner out
+  if (password) {
+    if (!isText(currentPassword) || !(await user.matchPassword(currentPassword))) {
+      res.status(401);
+      throw new Error("Current password is incorrect");
+    }
+    user.password = password;
+  }
 
   // M1-3 — dietary preferences & allergies
+  if (dietaryPreferences !== undefined && !Array.isArray(dietaryPreferences)) {
+    res.status(400);
+    throw new Error("dietaryPreferences must be a list");
+  }
+  if (allergies !== undefined && !Array.isArray(allergies)) {
+    res.status(400);
+    throw new Error("allergies must be a list");
+  }
+
   if (dietaryPreferences !== undefined) {
     const invalid = dietaryPreferences.filter((p) => !DIETARY_PREFERENCES.includes(p));
     if (invalid.length) {

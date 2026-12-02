@@ -6,15 +6,13 @@ const AuthContext = createContext(null);
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [restaurant, setRestaurant] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // Only "loading" when there is a saved session to restore
+  const [loading, setLoading] = useState(() => !!localStorage.getItem("kk_token"));
 
   // Restore the session when the page is refreshed
   useEffect(() => {
     const token = localStorage.getItem("kk_token");
-    if (!token) {
-      setLoading(false);
-      return;
-    }
+    if (!token) return;
     api
       .get("/auth/me")
       .then(({ data }) => {
@@ -75,4 +73,6 @@ export const AuthProvider = ({ children }) => {
   );
 };
 
+// The hook lives next to its provider on purpose (imported app-wide)
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthContext);

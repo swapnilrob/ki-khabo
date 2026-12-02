@@ -33,16 +33,11 @@ export default function OwnerMenu() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
-    try {
-      const res = await fetchMyMenu();
-      setDishes(res.dishes);
-    } catch (err) {
-      setError(err.response?.data?.message || "Could not load your menu");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const load = () =>
+    fetchMyMenu()
+      .then((res) => setDishes(res.dishes))
+      .catch((err) => setError(err.response?.data?.message || "Could not load your menu"))
+      .finally(() => setLoading(false));
 
   useEffect(() => { load(); }, []);
 

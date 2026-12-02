@@ -34,6 +34,6 @@ router.patch("/:id/flag", protect, flagReview);
 // ── Owner action ──
 router.put("/:id/response", protect, authorize("owner"), respondToReview);
 
-router.patch("/:id/flag", protect, flagReview);
+
 
 export default router; 

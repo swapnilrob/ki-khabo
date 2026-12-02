@@ -19,8 +19,9 @@ export default function OwnerOrders() {
   const [newDate, setNewDate] = useState("");
   const [newTime, setNewTime] = useState("");
 
+  // (Re)loads the list. The spinner is switched on by whoever changes the
+  // filters, so this can run inside an effect without a synchronous setState.
   const load = () => {
-    setLoading(true);
     const params = {};
     if (typeFilter) params.type = typeFilter;
     if (statusFilter) params.status = statusFilter;
@@ -30,6 +31,7 @@ export default function OwnerOrders() {
       .finally(() => setLoading(false));
   };
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- re-fetch only when a filter changes
   useEffect(() => { load(); }, [typeFilter, statusFilter]);
 
   const flash = (text, type = "success") => { setMsg({ text, type }); setTimeout(() => setMsg({ text: "", type: "" }), 3000); };
@@ -69,12 +71,12 @@ export default function OwnerOrders() {
       {msg.text && <div className={`kk-order-toast kk-order-toast--${msg.type}`}>{msg.text}</div>}
 
       <div className="kk-order-filters">
-        <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+        <select value={typeFilter} onChange={(e) => { setLoading(true); setTypeFilter(e.target.value); }}>
           <option value="">All types</option>
           <option value="order">Food orders</option>
           <option value="reservation">Reservations</option>
         </select>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+        <select value={statusFilter} onChange={(e) => { setLoading(true); setStatusFilter(e.target.value); }}>
           <option value="">All statuses</option>
           <option value="pending">Pending</option>
           <option value="approved">Approved</option>

@@ -2,6 +2,7 @@ import MealLog from "../models/MealLog.js";
 import Dish from "../models/Dish.js";
 import Restaurant from "../models/Restaurant.js";
 import { applyDietaryFilter } from "./applyDietaryFilter.js";
+import { dhakaDayStart } from "./dhakaTime.js";
 
 // M3-1 / M3-2 (Mostahid) — shared by the AI Nutrition Assistant and AI Food
 // Image Recognition so both ground their suggestions in the same "today's
@@ -9,11 +10,8 @@ import { applyDietaryFilter } from "./applyDietaryFilter.js";
 // hallucinated dishes). Mirrors the UTC-day convention already used in
 // nutritionController.js and recommendationController.js.
 
-const startOfToday = () => {
-  const d = new Date();
-  d.setUTCHours(0, 0, 0, 0);
-  return d;
-};
+// Start of today in Bangladesh time (was UTC midnight = 6 AM in Dhaka)
+const startOfToday = () => dhakaDayStart();
 
 // Calories already logged today vs. the user's goal.
 export const getRemainingCalories = async (user) => {

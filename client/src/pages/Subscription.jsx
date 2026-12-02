@@ -28,8 +28,15 @@ export default function Subscription() {
   const [loading, setLoading] = useState(true);
 
   const [selectedPlan, setSelectedPlan] = useState("monthly");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  // Coming back from Stripe (?success=true&session_id=…) starts in the
+  // "verifying" state instead of switching it on inside the effect
+  const [submitting, setSubmitting] = useState(
+    () => searchParams.get("success") === "true" && !!searchParams.get("session_id")
+  );
+  // Back from a cancelled Stripe checkout (?cancelled=true)
+  const [error, setError] = useState(() =>
+    searchParams.get("cancelled") === "true" ? "Payment was cancelled. You can try again anytime." : ""
+  );
   const [confirmation, setConfirmation] = useState(null);
 
   // Load plans, status, history
@@ -60,7 +67,6 @@ export default function Subscription() {
     const success = searchParams.get("success");
 
     if (success === "true" && sessionId) {
-      setSubmitting(true);
       verifyCheckout(sessionId)
         .then((result) => {
           setConfirmation(result.subscription);
@@ -89,10 +95,8 @@ export default function Subscription() {
         });
     }
 
-    if (searchParams.get("cancelled") === "true") {
-      setError("Payment was cancelled. You can try again anytime.");
-      setSearchParams({});
-    }
+    if (searchParams.get("cancelled") === "true") setSearchParams({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per Stripe redirect
   }, [searchParams]);
 
   const handleCheckout = async () => {

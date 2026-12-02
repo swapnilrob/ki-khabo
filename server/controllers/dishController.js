@@ -237,7 +237,8 @@ export const getDishById = asyncHandler(async (req, res) => {
     "businessName city status isActive"
   );
 
-  if (!dish) {
+  // Dishes of pending/rejected/deactivated restaurants aren't public
+  if (!dish || dish.restaurant?.status !== "approved" || !dish.restaurant?.isActive) {
     res.status(404);
     throw new Error("Dish not found");
   }
@@ -341,10 +342,18 @@ export const updateDish = asyncHandler(async (req, res) => {
     if (req.body[f] !== undefined) dish[f] = req.body[f];
   });
 
-  // Merge nutrition so a partial update doesn't wipe the other macros
-  if (req.body.nutrition) {
-    dish.nutrition = { ...dish.nutrition.toObject(), ...req.body.nutrition };
-    dish.nutritionVerified = false; // changed data must be re-verified by admin
+  // Merge nutrition so a partial update doesn't wipe the other macros.
+  // Only an actual change needs admin re-verification — the edit form sends
+  // the nutrition block on every save (even a price change), which used to
+  // un-verify every edited dish.
+  if (req.body.nutrition && typeof req.body.nutrition === "object") {
+    const before = dish.nutrition?.toObject?.() || {};
+    const merged = { ...before, ...req.body.nutrition };
+    const changed = Object.keys(req.body.nutrition).some((k) => Number(merged[k]) !== Number(before[k] ?? 0));
+    if (changed) {
+      dish.nutrition = merged;
+      dish.nutritionVerified = false;
+    }
   }
 
   await dish.save();

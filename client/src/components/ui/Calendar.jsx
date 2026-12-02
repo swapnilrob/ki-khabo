@@ -27,7 +27,7 @@ export default function Calendar({ selectedDate, onSelectDate, markedDates = {},
   const [viewMonth, setViewMonth] = useState(initial.getMonth()); // 0-indexed
 
   const today = new Date();
-  const todayStr = today.toISOString().slice(0, 10);
+  const todayStr = today.toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" }); // matches the server's days
   const isAtCurrentMonth = viewYear === today.getFullYear() && viewMonth === today.getMonth();
 
   const changeMonth = (delta) => {

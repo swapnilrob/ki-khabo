@@ -94,6 +94,22 @@ reviewSchema.statics.syncRestaurantRating = async function (restaurantId) {
   });
 };
 
+// Recompute a dish's cached rating (Dish.averageRating / totalReviews).
+// Those fields drive the menu stars, recommendations and the "For you"
+// strip, but nothing ever wrote to them, so every dish showed 0 reviews.
+reviewSchema.statics.syncDishRating = async function (dishId) {
+  if (!dishId) return;
+  const [agg] = await this.aggregate([
+    { $match: { dish: new mongoose.Types.ObjectId(String(dishId)), targetType: "dish" } },
+    { $group: { _id: "$dish", avg: { $avg: "$rating" }, count: { $sum: 1 } } },
+  ]);
+  const Dish = mongoose.model("Dish");
+  await Dish.findByIdAndUpdate(dishId, {
+    averageRating: agg ? Math.round(agg.avg * 10) / 10 : 0,
+    totalReviews: agg ? agg.count : 0,
+  });
+};
+
 // Live average for a single dish. There's no Dish document to store into yet,
 // so we compute it on demand. Returns { average, count }.
 reviewSchema.statics.getDishRating = async function (dishId) {

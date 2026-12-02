@@ -129,17 +129,30 @@ export const createReview = asyncHandler(async (req, res) => {
     comment: comment || "",
   });
 
-  // 5. Keep the restaurant's stored average fresh (ambience reviews only)
+  // 5. Keep the stored averages fresh
   if (targetType === "restaurant") {
     await Review.syncRestaurantRating(restaurant);
+  } else {
+    await Review.syncDishRating(review.dish);
   }
-  // M3-7: Award points for writing a review (premium users only)
-  await awardPoints(
-    req.user._id,
-    "review_written",
-    `Reviewed ${targetType === "dish" ? "a dish" : "a restaurant"}`,
-    review._id
-  ); 
+
+  // M3-7: Award points for writing a review (premium users only) — once per
+  // dish / restaurant. Multiple reviews are allowed, but they don't each pay
+  // out, otherwise one order could earn unlimited points.
+  const alreadyReviewed = await Review.exists({
+    _id: { $ne: review._id },
+    user: req.user._id,
+    targetType,
+    ...(targetType === "dish" ? { dish: review.dish } : { restaurant }),
+  });
+  if (!alreadyReviewed) {
+    await awardPoints(
+      req.user._id,
+      "review_written",
+      `Reviewed ${targetType === "dish" ? "a dish" : "a restaurant"}`,
+      review._id
+    );
+  }
   res.status(201).json({ success: true, review: publicReview(review) });
 });
 
@@ -217,6 +230,8 @@ export const updateReview = asyncHandler(async (req, res) => {
 
   if (review.targetType === "restaurant") {
     await Review.syncRestaurantRating(review.restaurant);
+  } else {
+    await Review.syncDishRating(review.dish);
   }
 
   res.json({ success: true, review: publicReview(review) });
@@ -236,7 +251,7 @@ export const deleteReview = asyncHandler(async (req, res) => {
     throw new Error("You can only delete your own review");
   }
 
-  const { restaurant, targetType } = review;
+  const { restaurant, targetType, dish } = review;
   await review.deleteOne();
   await deleteSocialFor("review", review._id); // M2-4 likes & comments
   // M3-7: take back the points this review earned (stops delete/re-post farming)
@@ -244,6 +259,8 @@ export const deleteReview = asyncHandler(async (req, res) => {
 
   if (targetType === "restaurant") {
     await Review.syncRestaurantRating(restaurant);
+  } else {
+    await Review.syncDishRating(dish);
   }
 
   res.json({ success: true, message: "Review deleted" });
@@ -254,7 +271,7 @@ export const deleteReview = asyncHandler(async (req, res) => {
 // @access Private (owner of that restaurant)
 export const respondToReview = asyncHandler(async (req, res) => {
   const { text } = req.body;
-  if (!text || !text.trim()) {
+  if (typeof text !== "string" || !text.trim()) {
     res.status(400);
     throw new Error("Response text is required");
   }
@@ -293,7 +310,9 @@ export const flagReview = asyncHandler(async (req, res) => {
   }
 
   review.flagged = true;
-  review.flagReason = req.body.reason || "Reported by user";
+  review.flagReason = typeof req.body.reason === "string" && req.body.reason.trim()
+    ? req.body.reason.trim().slice(0, 500)
+    : "Reported by user";
   await review.save();
 
   res.json({ success: true, message: "Review flagged for moderation" });

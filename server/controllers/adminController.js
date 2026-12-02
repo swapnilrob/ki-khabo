@@ -21,7 +21,11 @@ export const getStats = asyncHandler(async (req, res) => {
       Restaurant.countDocuments({ status: "pending" }),
       Restaurant.countDocuments({ status: "approved" }),
       Restaurant.countDocuments({ status: "rejected" }),
-      User.countDocuments({ isPremium: true }),
+      // An expired subscription isn't a premium subscriber
+      User.countDocuments({
+        isPremium: true,
+        $or: [{ premiumExpiry: null }, { premiumExpiry: { $gt: new Date() } }],
+      }),
     ]);
 
   res.json({
@@ -76,6 +80,9 @@ export const updateRestaurantStatus = asyncHandler(async (req, res) => {
   restaurant.reviewedAt = new Date();
   await restaurant.save();
 
+  if (!restaurant.owner) {
+    return res.json({ success: true, message: `Restaurant ${status} (owner account no longer exists)`, restaurant });
+  }
   const tpl = applicationDecisionEmail(restaurant.owner.name, restaurant.businessName, status, restaurant.rejectionReason);
   notify({ userId: restaurant.owner._id, userEmail: restaurant.owner.email, type: status === "approved" ? "application_approved" : "application_rejected", title: "Restaurant " + status, message: "Your restaurant " + restaurant.businessName + " has been " + status + ".", link: "/owner", emailSubject: tpl.subject, emailHtml: tpl.html });
 
@@ -207,8 +214,9 @@ export const removeReview = asyncHandler(async (req, res) => {
   await deleteSocialFor("review", review._id); // M2-4 likes & comments
   await reversePoints(review.user, "review_written", "review_removed", review._id, "Review removed by moderator");
 
-  // Recalculate the restaurant's average rating
+  // Recalculate the stored averages
   await Review.syncRestaurantRating(restaurantId);
+  if (review.targetType === "dish") await Review.syncDishRating(review.dish);
 
   res.json({ success: true, message: "Review removed" });
 });

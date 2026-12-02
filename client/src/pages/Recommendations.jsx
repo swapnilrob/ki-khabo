@@ -18,7 +18,6 @@ export default function Recommendations() {
   const [loggingId, setLoggingId] = useState(null);
 
   useEffect(() => {
-    setLoading(true);
     const timer = setTimeout(() => {
       const params = {};
       if (mealTime) params.mealTime = mealTime;
@@ -62,7 +61,7 @@ export default function Recommendations() {
       )}
 
       <div className="rec-controls">
-        <select value={mealTime} onChange={(e) => setMealTime(e.target.value)}>
+        <select value={mealTime} onChange={(e) => { setLoading(true); setMealTime(e.target.value); }}>
           <option value="">Auto (by time of day)</option>
           {MEAL_TIMES.map((m) => (
             <option key={m} value={m}>{m[0].toUpperCase() + m.slice(1)}</option>
@@ -73,7 +72,7 @@ export default function Recommendations() {
           min="0"
           placeholder="Max price (৳)"
           value={maxPrice}
-          onChange={(e) => setMaxPrice(e.target.value)}
+          onChange={(e) => { setLoading(true); setMaxPrice(e.target.value); }}
         />
       </div>
 
