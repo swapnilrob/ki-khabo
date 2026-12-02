@@ -19,6 +19,11 @@ export default function Subscription() {
   const [plans, setPlans] = useState(null);
   const [features, setFeatures] = useState({ free: [], premium: [] });
   const [status, setStatus] = useState(null);
+
+  // Reward credit (M3-7) that checkout will take off — mirrors the server:
+  // at least ৳100 is always paid by card.
+  const creditFor = (price = 0) =>
+    Math.max(0, Math.min(status?.rewardCredit || 0, price - 100));
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -242,6 +247,13 @@ export default function Subscription() {
               <div className="kk-error" style={{ marginBottom: 12 }}>{error}</div>
             )}
 
+            {creditFor(plans[selectedPlan]?.price) > 0 && (
+              <div className="kk-sub-credit">
+                🎁 ৳{creditFor(plans[selectedPlan]?.price)} reward credit will be applied —{" "}
+                <Link to="/app/rewards">from your redeemed points</Link>
+              </div>
+            )}
+
             <button
               className="kk-btn kk-btn--primary"
               style={{ width: "100%", fontSize: 15, padding: "12px 24px" }}
@@ -250,7 +262,7 @@ export default function Subscription() {
             >
               {submitting
                 ? "Redirecting to Stripe…"
-                : `💳 Pay ৳${plans[selectedPlan]?.price} with Stripe`}
+                : `💳 Pay ৳${(plans[selectedPlan]?.price || 0) - creditFor(plans[selectedPlan]?.price)} with Stripe`}
             </button>
           </div>
         </>

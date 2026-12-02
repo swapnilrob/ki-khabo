@@ -7,7 +7,12 @@ import { awardPoints } from "./rewardController.js";
 import notify from "../utils/notify.js";
 import { subscriptionEmail } from "../utils/emailTemplates.js";
 
-const getStripe = () => new Stripe(process.env.STRIPE_SECRET_KEY); 
+const getStripe = () => new Stripe(process.env.STRIPE_SECRET_KEY);
+
+// M3-7: redeemed reward credit can cut the price, but Stripe needs a
+// non-trivial charge, so at least this much (৳) is always paid by card.
+const MIN_CARD_PAYMENT = 100;
+const planLabel = (plan) => (plan === "yearly" ? "Yearly Premium" : "Monthly Premium");
 
 // @desc   Get subscription plans and pricing
 // @route  GET /api/subscription/plans
@@ -74,6 +79,10 @@ export const createCheckout = asyncHandler(async (req, res) => {
 
   const amount = plan === "monthly" ? settings.monthlyPrice : settings.yearlyPrice;
 
+  // Apply the user's reward credit (deducted only once payment is verified)
+  const creditUsed = Math.max(0, Math.min(user.rewardCredit || 0, amount - MIN_CARD_PAYMENT));
+  const payable = amount - creditUsed;
+
   const session = await getStripe().checkout.sessions.create({
     payment_method_types: ["card"],
     mode: "payment",
@@ -84,9 +93,11 @@ export const createCheckout = asyncHandler(async (req, res) => {
           currency: "bdt",
           product_data: {
             name: `Ki Khabo Premium — ${plan === "monthly" ? "Monthly" : "Yearly"}`,
-            description: `${plan === "monthly" ? "1 month" : "1 year"} of premium access`,
+            description: `${plan === "monthly" ? "1 month" : "1 year"} of premium access${
+              creditUsed ? ` (৳${creditUsed} reward credit applied)` : ""
+            }`,
           },
-          unit_amount: amount * 100, // Stripe uses smallest currency unit (paisa)
+          unit_amount: Math.round(payable * 100), // Stripe uses smallest currency unit (paisa)
         },
         quantity: 1,
       },
@@ -94,7 +105,8 @@ export const createCheckout = asyncHandler(async (req, res) => {
     metadata: {
       userId: req.user._id.toString(),
       plan,
-      amount: amount.toString(),
+      amount: payable.toString(),
+      creditUsed: creditUsed.toString(),
     },
     success_url: `${process.env.CLIENT_URL}/app/subscription?success=true&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${process.env.CLIENT_URL}/app/subscription?cancelled=true`,
@@ -104,6 +116,9 @@ export const createCheckout = asyncHandler(async (req, res) => {
     success: true,
     checkoutUrl: session.url,
     sessionId: session.id,
+    price: amount,
+    creditUsed,
+    payable,
   });
 });
 
@@ -135,7 +150,7 @@ export const verifyCheckout = asyncHandler(async (req, res) => {
     throw new Error("Payment not completed");
   }
 
-  const { userId, plan, amount } = session.metadata;
+  const { userId, plan, amount, creditUsed = "0" } = session.metadata;
 
   if (userId !== req.user._id.toString()) {
     res.status(403);
@@ -151,7 +166,11 @@ export const verifyCheckout = asyncHandler(async (req, res) => {
     endDate.setFullYear(endDate.getFullYear() + 1);
   }
 
-  // Create subscription record
+  // First purchase or a renewal? (decides which reward applies)
+  const previousSubs = await Subscription.countDocuments({ user: req.user._id });
+
+  // Create subscription record (transactionId is unique, so a second
+  // concurrent verify of the same session fails here instead of double-applying)
   const subscription = await Subscription.create({
     user: req.user._id,
     plan,
@@ -169,14 +188,25 @@ export const verifyCheckout = asyncHandler(async (req, res) => {
   user.premiumExpiry = endDate;
   user.subscriptionPlan = plan;
   await user.save();
-  const tpl = subscriptionEmail(user.name, "activated", subscription.planName);
+
+  // Spend the reward credit that was taken off this payment
+  const credit = parseInt(creditUsed, 10) || 0;
+  if (credit > 0) {
+    const spent = await User.updateOne(
+      { _id: user._id, rewardCredit: { $gte: credit } },
+      { $inc: { rewardCredit: -credit } }
+    );
+    if (spent.matchedCount === 0) await User.updateOne({ _id: user._id }, { $set: { rewardCredit: 0 } });
+  }
+
+  const tpl = subscriptionEmail(user.name, "activated", planLabel(plan));
   notify({ userId: user._id, userEmail: user.email, type: "subscription_activated", title: "Premium activated", message: "Your premium subscription is now active.", link: "/app/subscription", emailSubject: tpl.subject, emailHtml: tpl.html });
 
-  // Award points
+  // Award points — renewing earns more than the first purchase
   await awardPoints(
     req.user._id,
-    "subscription_purchased",
-    `${plan} premium subscription activated via Stripe`,
+    previousSubs > 0 ? "subscription_renewed" : "subscription_purchased",
+    `${planLabel(plan)} ${previousSubs > 0 ? "renewed" : "activated"} via Stripe`,
     subscription._id
   );
 
@@ -221,6 +251,7 @@ export const getStatus = asyncHandler(async (req, res) => {
     isPremium: user.isPremium,
     premiumExpiry: user.premiumExpiry,
     subscriptionPlan: user.subscriptionPlan,
+    rewardCredit: user.rewardCredit || 0,
     activeSubscription: activeSubscription
       ? {
           id: activeSubscription._id,
@@ -268,14 +299,16 @@ export const cancelSubscription = asyncHandler(async (req, res) => {
   subscription.status = "cancelled";
   await subscription.save();
 
-  const tpl = subscriptionEmail(user.name, "cancelled");
-  notify({ userId: user._id, userEmail: user.email, type: "subscription_cancelled", title: "Subscription cancelled", message: "Your premium subscription has been cancelled.", link: "/app/subscription", emailSubject: tpl.subject, emailHtml: tpl.html });
-
+  // (Bug fix: `user` was used before it was declared, so cancelling always
+  // crashed and left the account premium.)
   const user = await User.findById(req.user._id);
   user.isPremium = false;
   user.premiumExpiry = null;
   user.subscriptionPlan = null;
   await user.save();
+
+  const tpl = subscriptionEmail(user.name, "cancelled", planLabel(subscription.plan));
+  notify({ userId: user._id, userEmail: user.email, type: "subscription_cancelled", title: "Subscription cancelled", message: "Your premium subscription has been cancelled.", link: "/app/subscription", emailSubject: tpl.subject, emailHtml: tpl.html });
 
   res.json({
     success: true,

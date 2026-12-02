@@ -1,10 +1,10 @@
 import express from "express";
 import { getRewards, redeemPoints } from "../controllers/rewardController.js";
-import { protect } from "../middleware/authMiddleware.js";
+import { protect, authorize } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-router.get("/", protect, getRewards);
-router.post("/redeem", protect, redeemPoints);
+router.get("/", protect, authorize("user"), getRewards);
+router.post("/redeem", protect, authorize("user"), redeemPoints);
 
 export default router; 

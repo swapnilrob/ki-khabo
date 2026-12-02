@@ -1,0 +1,97 @@
+/* "For you" strip on the restaurant page */
+.kk-foryou {
+  margin-bottom: var(--kk-space-5);
+  background: var(--kk-orange-pale);
+  border: 1px solid var(--kk-orange-light);
+}
+
+.kk-foryou__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--kk-space-3);
+  flex-wrap: wrap;
+}
+
+.kk-foryou__sub {
+  margin-top: 2px;
+  font-family: var(--kk-font-mono);
+  font-size: 12px;
+  color: var(--kk-text-muted);
+}
+
+.kk-foryou__sub a {
+  color: var(--kk-orange);
+}
+
+.kk-foryou__label {
+  margin: var(--kk-space-4) 0 var(--kk-space-2);
+  font-family: var(--kk-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--kk-text-secondary);
+}
+
+.kk-foryou__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--kk-space-3);
+}
+
+.kk-foryou__tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kk-space-1);
+  padding: var(--kk-space-3);
+  background: var(--kk-white);
+  border: 1px solid var(--kk-border);
+  border-radius: var(--kk-radius-sm);
+}
+
+.kk-foryou__tile-top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--kk-space-2);
+}
+
+.kk-foryou__name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--kk-text);
+}
+
+.kk-foryou__price {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--kk-orange);
+  white-space: nowrap;
+}
+
+.kk-foryou__meta {
+  font-family: var(--kk-font-mono);
+  font-size: 11px;
+  color: var(--kk-text-muted);
+}
+
+.kk-foryou__reasons {
+  margin: var(--kk-space-1) 0 0;
+  padding-left: var(--kk-space-4);
+  font-size: 12px;
+  color: var(--kk-text-secondary);
+}
+
+.kk-foryou__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--kk-space-2);
+  margin-top: auto;
+  padding-top: var(--kk-space-2);
+}
+
+.kk-foryou__qty {
+  min-width: 20px;
+  text-align: center;
+  font-weight: 700;
+}

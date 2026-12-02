@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import "./AiAssistant.css";
 import AppLayout from "../components/AppLayout";
 import PremiumGate from "../components/PremiumGate";
 import { Card, DishCard, SidebarCard } from "../components/ui";
@@ -112,7 +114,12 @@ export default function AiAssistant() {
   const [applyingGoal, setApplyingGoal] = useState(false);
 
   const [messages, setMessages] = useState([]);
-  const [input, setInput] = useState("");
+  // Opened from a restaurant page: ?restaurant=<id>&name=<name>&q=<question>
+  const [searchParams] = useSearchParams();
+  const [input, setInput] = useState(() => searchParams.get("q") || "");
+  const [focus, setFocus] = useState(() =>
+    searchParams.get("restaurant") ? { id: searchParams.get("restaurant"), name: searchParams.get("name") || "this restaurant" } : null
+  );
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [remaining, setRemaining] = useState(null);
@@ -178,7 +185,7 @@ export default function AiAssistant() {
     setError("");
 
     try {
-      const res = await sendChatMessage(text);
+      const res = await sendChatMessage(text, focus?.id);
       setMessages((prev) => [...prev, { role: "assistant", content: res.reply, _id: res.messageId }]);
       setCalorieInfo(res.calorieInfo);
       setRemaining(res.remaining);
@@ -289,6 +296,14 @@ export default function AiAssistant() {
           )}
         </div>
 
+        {focus && (
+          <div className="kk-ai-focus">
+            🍽️ Answers focus on <strong>{focus.name}</strong>'s menu
+            <button type="button" className="kk-btn kk-btn--ghost kk-btn--sm" onClick={() => setFocus(null)}>
+              Use all restaurants
+            </button>
+          </div>
+        )}
         <form onSubmit={handleSend} style={{ display: "flex", gap: 8, padding: 16, borderTop: "1px solid var(--kk-border-light)" }}>
           <input
             className="kk-input"

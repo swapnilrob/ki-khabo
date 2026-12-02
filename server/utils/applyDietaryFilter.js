@@ -36,3 +36,22 @@ export const applyDietaryFilter = (dishes, user) => {
 
   return { visible, hiddenCount: dishes.length - visible.length };
 };
+
+// Restaurant menus don't hide anything any more: every dish is returned with
+// a note about how it fits the user, so they can decide for themselves.
+//   allergens         — allergens in this dish the user flagged (safety)
+//   missingPreferences— diets the user follows that this dish isn't tagged with
+//   fits              — true when neither list has anything in it
+// Guests / users without settings get null (nothing to compare against).
+export const describeDietaryFit = (dish, user) => {
+  const allergies = user?.allergies || [];
+  const preferences = user?.dietaryPreferences || [];
+  if (allergies.length === 0 && preferences.length === 0) return null;
+
+  const dishAllergens = dish.allergens || [];
+  const tags = dish.dietaryTags || [];
+  const allergens = dishAllergens.filter((a) => allergies.includes(a));
+  const missingPreferences = preferences.filter((p) => !tags.includes(p));
+
+  return { fits: allergens.length === 0 && missingPreferences.length === 0, allergens, missingPreferences };
+};

@@ -278,3 +278,21 @@
 .kk-rp__follow {
   margin-top: var(--kk-space-2);
 }
+
+/* ── Dietary notice + "fits me" toggle (M1-3) ── */
+.kk-rp__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kk-space-3);
+}
+
+.kk-rp__fits-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kk-space-2);
+  font-weight: 600;
+  color: var(--kk-text);
+  cursor: pointer;
+}

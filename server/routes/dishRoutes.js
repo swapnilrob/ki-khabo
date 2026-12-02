@@ -1,6 +1,7 @@
 import express from "express";
 import {
   getRestaurantProfile,
+  getRestaurantForYou,
   getDishById,
   getMyMenu,
   createDish,
@@ -16,6 +17,8 @@ const router = express.Router();
 // optionalAuth (M1-3): identifies a logged-in user, if any, so the dietary
 // filter can personalize the menu — guests still get the full list.
 router.get("/restaurant/:restaurantId", optionalAuth, getRestaurantProfile);
+// "For you" strip: order again + suggestions (personalised when logged in)
+router.get("/restaurant/:restaurantId/for-you", optionalAuth, getRestaurantForYou);
 
 // ── Owner menu management ──
 router.get("/my/menu", protect, authorize("owner"), getMyMenu);

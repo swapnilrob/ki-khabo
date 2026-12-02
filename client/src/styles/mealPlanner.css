@@ -162,3 +162,9 @@
 .kk-plan-card__badge {
   margin-left: var(--kk-space-2);
 }
+
+/* Dish clashes with the user's dietary settings — visible but not addable */
+.kk-mp__dish--blocked {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

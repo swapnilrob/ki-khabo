@@ -8,6 +8,7 @@ import api from "../api/axios";
 import "../styles/mealPlanner.css";
 import AppLayout from "../components/AppLayout";
 import { Card, Badge } from "../components/ui";
+import DietaryNote from "../components/DietaryNote";
 
 const DAYS = ["saturday", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday"];
 const SLOTS = ["breakfast", "lunch", "dinner", "snack"];
@@ -38,18 +39,29 @@ export default function MealPlanner() {
   const [dayTargetForm, setDayTargetForm] = useState({ calorieTarget: "", budgetTarget: "" });
   const [restaurants, setRestaurants] = useState([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState("");
-  const [dishes, setDishes] = useState([]);
+  // Menu of the restaurant picked in the dish picker, tagged with which
+  // restaurant it belongs to so a stale menu is never shown
+  const [menu, setMenu] = useState({ restaurant: "", dishes: [] });
+  const dishes = menu.restaurant === selectedRestaurant ? menu.dishes : [];
   const [pickerSlot, setPickerSlot] = useState("lunch");
   const [reminderBusy, setReminderBusy] = useState(false);
 
-  const loadPlans = async () => {
-    try { const res = await fetchMyMealPlans(); setPlans(res.plans || []); }
-    catch (err) { setError(err.response?.data?.message || "Could not load plans"); }
-    finally { setLoading(false); }
-  };
+  const loadPlans = () =>
+    fetchMyMealPlans()
+      .then((res) => setPlans(res.plans || []))
+      .catch((err) => setError(err.response?.data?.message || "Could not load plans"))
+      .finally(() => setLoading(false));
 
-  useEffect(() => { loadPlans(); fetchRestaurants().then((r) => setRestaurants(r.restaurants || [])).catch(() => {}); }, []);
-  useEffect(() => { if (!selectedRestaurant) { setDishes([]); return; } api.get(`/dishes/restaurant/${selectedRestaurant}`).then((r) => setDishes(r.data.menu || [])).catch(() => setDishes([])); }, [selectedRestaurant]);
+  useEffect(() => {
+    loadPlans();
+    fetchRestaurants().then((r) => setRestaurants(r.restaurants || [])).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!selectedRestaurant) return;
+    api.get(`/dishes/restaurant/${selectedRestaurant}`)
+      .then((r) => setMenu({ restaurant: selectedRestaurant, dishes: r.data.menu || [] }))
+      .catch(() => setMenu({ restaurant: selectedRestaurant, dishes: [] }));
+  }, [selectedRestaurant]);
 
   const handleCreate = async (e) => {
     e.preventDefault(); setError("");
@@ -306,15 +318,21 @@ export default function MealPlanner() {
             </select>
             {dishes.length > 0 && (
               <div style={{ marginTop: "var(--kk-space-3)", maxHeight: 300, overflowY: "auto" }}>
-                {dishes.map((d) => (
-                  <div key={d.id} className="dish-option" onClick={() => addDish(d.id)}>
-                    <div>
-                      <strong>{d.name}</strong><br />
-                      <small>{d.nutrition?.calories || 0} kcal · ৳{d.price} · {d.dietaryTags?.join(", ") || "no tags"}</small>
+                {dishes.map((d) => {
+                  // The planner enforces dietary restrictions (M2-3): clashing
+                  // dishes are shown with the reason but can't be added.
+                  const blocked = d.dietary && !d.dietary.fits;
+                  return (
+                    <div key={d.id} className={`dish-option ${blocked ? "kk-mp__dish--blocked" : ""}`} onClick={() => !blocked && addDish(d.id)}>
+                      <div>
+                        <strong>{d.name}</strong><br />
+                        <small>{d.nutrition?.calories || 0} kcal · ৳{d.price} · {d.dietaryTags?.join(", ") || "no tags"}</small>
+                        <DietaryNote dietary={d.dietary} compact />
+                      </div>
+                      <button className="kk-btn kk-btn--primary kk-btn--sm" disabled={blocked} onClick={(e) => { e.stopPropagation(); if (!blocked) addDish(d.id); }}>+ Add</button>
                     </div>
-                    <button className="kk-btn kk-btn--primary kk-btn--sm" onClick={(e) => { e.stopPropagation(); addDish(d.id); }}>+ Add</button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

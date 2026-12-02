@@ -11,6 +11,7 @@ import { placeOrder, reserveTable } from "../api/orders";
 import { useAuth } from "../context/AuthContext";
 import { getMySavedIds } from "../api/community";
 import RestaurantFollowButton from "../components/social/RestaurantFollowButton";
+import ForYouStrip from "../components/ForYouStrip";
 import "../styles/menu.css"; // dish-card / tag / nutrition classes used by DishCard
 import "./RestaurantProfile.css";
 
@@ -28,6 +29,8 @@ export default function RestaurantProfile() {
   const [reviews, setReviews] = useState([]);
   const [reviewMeta, setReviewMeta] = useState({ average: 0, count: 0 });
   const [activeTab, setActiveTab] = useState(ALL_TAB);
+  // M1-3: everything is shown; the user can choose to narrow the menu
+  const [fitsOnly, setFitsOnly] = useState(false);
   const { user } = useAuth();
 
   // Cart state
@@ -180,8 +183,17 @@ export default function RestaurantProfile() {
     );
   }
 
-  const { restaurant, menuByCategory, menuCount, filtered, hiddenCount } = data;
+  const { restaurant, menuCount, conflictCount = 0 } = data;
+  // Optional "fits me" view — nothing is hidden unless the user asks for it
+  const menuByCategory = fitsOnly
+    ? Object.fromEntries(
+        Object.entries(data.menuByCategory)
+          .map(([cat, list]) => [cat, list.filter((d) => !d.dietary || d.dietary.fits)])
+          .filter(([, list]) => list.length > 0)
+      )
+    : data.menuByCategory;
   const categories = Object.keys(menuByCategory);
+  const shownCount = Object.values(menuByCategory).reduce((n, list) => n + list.length, 0);
   const tabs = [ALL_TAB, ...categories.map(label)];
   const visibleCategories =
     activeTab === ALL_TAB ? categories : categories.filter((c) => label(c) === activeTab);
@@ -223,10 +235,16 @@ export default function RestaurantProfile() {
         )}
       </Card>
 
-      {filtered && (
+      {conflictCount > 0 && (
         <div className="kk-rp__notice">
-          {hiddenCount} item{hiddenCount > 1 ? "s" : ""} hidden based on your dietary preferences and
-          allergies. <Link to="/app/preferences">Edit preferences</Link>
+          <span>
+            ⚠ {conflictCount} dish{conflictCount > 1 ? "es" : ""} don't match your allergies or diet — they're
+            still shown, marked with a warning. <Link to="/app/preferences">Edit preferences</Link>
+          </span>
+          <label className="kk-rp__fits-toggle">
+            <input type="checkbox" checked={fitsOnly} onChange={(e) => { setFitsOnly(e.target.checked); setActiveTab(ALL_TAB); }} />
+            Show only dishes that fit me
+          </label>
         </div>
       )}
 
@@ -258,13 +276,18 @@ export default function RestaurantProfile() {
         </Card>
       )}
 
+      {/* ── For you: order again + suggestions + AI hand-off ── */}
+      <ForYouStrip restaurantId={id} cart={cart} onAddToCart={isCustomer ? handleAddToCart : undefined} />
+
       {/* ── Menu ── */}
       <h3 className="kk-section-title kk-rp__menu-title">
-        Menu <span className="kk-rp__count">{menuCount} items</span>
+        Menu <span className="kk-rp__count">{fitsOnly ? `${shownCount} of ${menuCount}` : menuCount} items</span>
       </h3>
 
-      {menuCount === 0 ? (
-        <Card className="kk-rp__empty">This restaurant hasn't added any dishes yet.</Card>
+      {shownCount === 0 ? (
+        <Card className="kk-rp__empty">
+          {menuCount === 0 ? "This restaurant hasn't added any dishes yet." : "No dishes here fit your dietary settings."}
+        </Card>
       ) : (
         <>
           {categories.length > 1 && (

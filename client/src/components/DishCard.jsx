@@ -7,6 +7,7 @@ import { logMeal } from "../api/nutrition";
 import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
 import SaveDishButton from "./social/SaveDishButton";
+import DietaryNote from "./DietaryNote";
 import "../styles/nutrition.css";
 
 const NUTRIENTS = [
@@ -107,6 +108,10 @@ export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart,
           <span className="tag tag-verified">✓ verified</span>
         )}
       </div>
+
+      {/* M1-3: dishes are no longer hidden — clashes with the user's
+          allergies / diet are flagged here instead */}
+      <DietaryNote dietary={dish.dietary} />
 
       <div className="nutrition-grid">
         {NUTRIENTS.map(([key, label]) => (

@@ -1,0 +1,274 @@
+/* ═══════════════════════════════════════════════════════════════
+   Discover restaurants (M1-1)
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Sidebar filters ── */
+.kk-discover__filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kk-space-1);
+  padding: var(--kk-space-4);
+  background: var(--kk-white);
+  border: 1px solid var(--kk-border);
+  border-radius: var(--kk-radius);
+}
+
+.kk-discover__prices {
+  display: flex;
+  gap: var(--kk-space-2);
+}
+
+.kk-discover__loc-off {
+  margin-top: var(--kk-space-2);
+}
+
+.kk-discover__loc-error {
+  display: block;
+  margin-top: var(--kk-space-2);
+  font-size: 12px;
+  color: var(--kk-red);
+}
+
+/* ── Search + toolbar ── */
+.kk-discover__searchbar {
+  margin-bottom: var(--kk-space-4);
+}
+
+.kk-discover__searchbar .kk-input {
+  height: 48px;
+  font-size: 15px;
+  border-radius: var(--kk-radius-pill);
+  padding: 0 var(--kk-space-5);
+}
+
+.kk-discover__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--kk-space-3);
+  margin-bottom: var(--kk-space-3);
+}
+
+.kk-discover__toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--kk-space-3);
+}
+
+.kk-discover__sort {
+  width: auto;
+  height: 36px;
+  font-size: 13px;
+}
+
+.kk-discover__count {
+  font-family: var(--kk-font-mono);
+  font-size: 12px;
+  color: var(--kk-text-muted);
+}
+
+/* ── Active filter chips ── */
+.kk-discover__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kk-space-2);
+  margin-bottom: var(--kk-space-4);
+}
+
+.kk-discover__chip {
+  padding: 4px 12px;
+  border: 1px solid var(--kk-orange);
+  border-radius: var(--kk-radius-pill);
+  background: var(--kk-orange-light);
+  color: var(--kk-orange-hover);
+  font-family: var(--kk-font-body);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kk-discover__chip:hover {
+  background: var(--kk-orange-pale);
+}
+
+/* ── Results grid ── */
+.kk-discover__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--kk-space-4);
+}
+
+.kk-discover__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kk-space-3);
+}
+
+.kk-discover__card-link {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kk-space-2);
+  color: inherit;
+  text-decoration: none;
+}
+
+.kk-discover__card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--kk-space-2);
+}
+
+.kk-discover__name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--kk-text);
+}
+
+.kk-discover__price {
+  font-family: var(--kk-font-mono);
+  font-size: 12px;
+  color: var(--kk-text-secondary);
+}
+
+.kk-discover__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kk-space-1);
+}
+
+.kk-discover__meta {
+  font-size: 13px;
+  color: var(--kk-text-secondary);
+}
+
+.kk-discover__dishes {
+  font-size: 13px;
+  color: var(--kk-text);
+}
+
+.kk-discover__dishes-label {
+  font-family: var(--kk-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--kk-orange-hover);
+}
+
+.kk-discover__card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kk-space-2);
+  padding-top: var(--kk-space-3);
+  border-top: 1px solid var(--kk-border-light);
+}
+
+.kk-discover__muted {
+  font-family: var(--kk-font-mono);
+  font-size: 11px;
+  color: var(--kk-text-muted);
+}
+
+/* ── Loading / empty ── */
+.kk-discover__skeleton {
+  height: 190px;
+  background: linear-gradient(90deg, var(--kk-white) 0%, var(--kk-bg) 50%, var(--kk-white) 100%);
+  background-size: 200% 100%;
+  animation: kk-discover-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes kk-discover-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.kk-discover__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--kk-space-3);
+  text-align: center;
+  padding: var(--kk-space-8);
+  color: var(--kk-text-muted);
+  font-size: 14px;
+}
+
+.kk-discover__empty-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--kk-text);
+}
+
+/* ── Pager ── */
+.kk-discover__pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--kk-space-4);
+  margin-top: var(--kk-space-6);
+}
+
+/* ── Map (RestaurantMap) ── */
+.kk-map {
+  width: 100%;
+  height: 460px;
+  border-radius: var(--kk-radius);
+  overflow: hidden;
+  border: 1px solid var(--kk-border);
+  box-shadow: var(--kk-shadow);
+}
+
+.kk-map__missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kk-space-2);
+  height: 200px;
+  background: var(--kk-orange-pale);
+  border: 1px dashed var(--kk-orange);
+  border-radius: var(--kk-radius);
+  color: var(--kk-text-secondary);
+  font-size: 14px;
+}
+
+.kk-map__info {
+  min-width: 160px;
+  font-family: var(--kk-font-body);
+}
+
+.kk-map__info-name {
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.kk-map__info-meta {
+  font-size: 12px;
+  color: var(--kk-text-secondary);
+  margin-bottom: var(--kk-space-1);
+}
+
+.kk-map__info-distance {
+  margin-top: var(--kk-space-1);
+  font-size: 12px;
+  color: var(--kk-orange-hover);
+}
+
+.kk-map__info-link {
+  display: inline-block;
+  margin-top: var(--kk-space-2);
+  font-weight: 600;
+  color: var(--kk-orange);
+}
+
+@media (max-width: 767px) {
+  .kk-discover__toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

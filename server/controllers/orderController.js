@@ -5,6 +5,7 @@ import Dish from "../models/Dish.js";
 import User from "../models/User.js";
 import notify from "../utils/notify.js";
 import { orderPlacedEmail, orderStatusEmail, newOrderForOwnerEmail } from "../utils/emailTemplates.js";
+import { awardPoints } from "./rewardController.js";
 
 // @desc   Place a food order
 // @route  POST /api/orders
@@ -294,12 +295,26 @@ export const completeOrder = asyncHandler(async (req, res) => {
   order.status = "completed";
   order.reviewEligible = true;
   await order.save();
-  res.json({ success: true, message: "Order completed — user can now leave a review", order });
+
+  // ── M3-7 Reward points (premium users; food orders only). awardPoints
+  // never throws and is idempotent per order, so this can't double-pay.
+  let reward = null;
+  if (order.type === "order") {
+    reward = await awardPoints(
+      order.user,
+      "order_completed",
+      `Order from ${restaurant.businessName} (৳${order.totalAmount})`,
+      order._id,
+      { amount: order.totalAmount }
+    );
+  }
+
+  res.json({ success: true, message: "Order completed — user can now leave a review", order, pointsAwarded: reward?.points || 0 });
 
   // ── M3-5 Notification ──
   const compUser = await User.findById(order.user);
   if (compUser) {
     const tplComp = orderStatusEmail(compUser.name, order.type, restaurant.businessName, "completed");
-    notify({ userId: compUser._id, userEmail: compUser.email, type: "order_completed", title: "Order completed", message: "Your order has been marked as completed.", link: "/app/orders", emailSubject: tplComp.subject, emailHtml: tplComp.html });
+    notify({ userId: compUser._id, userEmail: compUser.email, type: "order_completed", title: "Order completed", message: `Your order has been marked as completed.${reward?.points ? ` You earned ${reward.points} reward points.` : ""}`, link: "/app/orders", emailSubject: tplComp.subject, emailHtml: tplComp.html });
   }
 });

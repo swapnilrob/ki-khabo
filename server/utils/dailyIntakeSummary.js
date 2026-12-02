@@ -30,8 +30,12 @@ export const getRemainingCalories = async (user) => {
 // Dishes from approved, active restaurants, already passed through the
 // user's dietary preference / allergy filter (M1-3) — this is the "platform
 // catalogue" both AI features are required to suggest from.
-export const getCandidateDishes = async (user, { maxCalories, limit = 8 } = {}) => {
-  const restaurants = await Restaurant.find({ status: "approved", isActive: true }).select("_id");
+// `restaurantId` (optional) narrows the catalogue to one restaurant's menu —
+// used when the user opens the assistant from a restaurant page.
+export const getCandidateDishes = async (user, { maxCalories, limit = 8, restaurantId } = {}) => {
+  const filter = { status: "approved", isActive: true };
+  if (restaurantId) filter._id = restaurantId;
+  const restaurants = await Restaurant.find(filter).select("_id");
   const restaurantIds = restaurants.map((r) => r._id);
 
   const dishes = await Dish.find({

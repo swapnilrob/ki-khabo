@@ -66,6 +66,8 @@ const userSchema = new mongoose.Schema(
     premiumExpiry: { type: Date, default: null },
     subscriptionPlan: { type: String, enum: ["monthly", "yearly", null], default: null },
     rewardPoints: { type: Number, default: 0 },
+    // ৳ credit from redeemed points, taken off the next subscription (M3-7)
+    rewardCredit: { type: Number, default: 0, min: 0 },
 
     isActive: { type: Boolean, default: true },
   },

@@ -6,6 +6,7 @@ import notify from "../utils/notify.js";
 import { applicationDecisionEmail } from "../utils/emailTemplates.js";
 import Review from "../models/Review.js";
 import { deleteSocialFor } from "../utils/socialEngagement.js";
+import { reversePoints } from "./rewardController.js";
 import Dish from "../models/Dish.js";
 import Order from "../models/Order.js";
 
@@ -153,10 +154,19 @@ export const updateSettings = asyncHandler(async (req, res) => {
   const { monthlyPrice, yearlyPrice, pointsPerTaka, featuredRestaurants } =
     req.body;
 
+  // Bad values here break pricing/rewards maths everywhere — reject them
+  const positive = (v) => Number.isFinite(Number(v)) && Number(v) > 0;
+  if (monthlyPrice != null && !positive(monthlyPrice)) { res.status(400); throw new Error("Monthly price must be a positive number"); }
+  if (yearlyPrice != null && !positive(yearlyPrice)) { res.status(400); throw new Error("Yearly price must be a positive number"); }
+  if (pointsPerTaka != null && !(Number.isInteger(Number(pointsPerTaka)) && Number(pointsPerTaka) >= 1)) {
+    res.status(400);
+    throw new Error("Points per ৳1 must be a whole number of at least 1");
+  }
+
   const updates = { updatedBy: req.user._id };
-  if (monthlyPrice != null) updates.monthlyPrice = monthlyPrice;
-  if (yearlyPrice != null) updates.yearlyPrice = yearlyPrice;
-  if (pointsPerTaka != null) updates.pointsPerTaka = pointsPerTaka;
+  if (monthlyPrice != null) updates.monthlyPrice = Number(monthlyPrice);
+  if (yearlyPrice != null) updates.yearlyPrice = Number(yearlyPrice);
+  if (pointsPerTaka != null) updates.pointsPerTaka = Number(pointsPerTaka);
   if (featuredRestaurants) updates.featuredRestaurants = featuredRestaurants;
 
   const settings = await Settings.findOneAndUpdate(
@@ -195,6 +205,7 @@ export const removeReview = asyncHandler(async (req, res) => {
   const restaurantId = review.restaurant;
   await review.deleteOne();
   await deleteSocialFor("review", review._id); // M2-4 likes & comments
+  await reversePoints(review.user, "review_written", "review_removed", review._id, "Review removed by moderator");
 
   // Recalculate the restaurant's average rating
   await Review.syncRestaurantRating(restaurantId);

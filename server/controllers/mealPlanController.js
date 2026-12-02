@@ -7,6 +7,8 @@ import {
   sendPlanReminder,
   runDailyReminders,
 } from "../utils/mealPlanReminders.js";
+import RewardHistory from "../models/RewardHistory.js";
+import { awardPoints } from "./rewardController.js";
 
 // ─────────────────────────────────────────────────────────────
 // Helpers
@@ -27,6 +29,24 @@ const loadDishMap = async (days) => {
   if (ids.length === 0) return new Map();
   const docs = await Dish.find({ _id: { $in: ids } }).populate("restaurant", "businessName");
   return new Map(docs.map((d) => [d._id.toString(), d]));
+};
+
+// M3-7: a plan with meals on all 7 days counts as a completed weekly plan.
+// Pays at most once per plan (awardPoints is idempotent per reference) and
+// at most once a week per user, so creating/deleting plans can't farm points.
+const rewardCompletedWeek = async (plan, userId) => {
+  const filledDays = new Set(plan.days.filter((d) => d.meals?.length > 0).map((d) => d.dayOfWeek));
+  if (filledDays.size < 7) return null;
+
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const recent = await RewardHistory.exists({
+    user: userId,
+    action: "meal_plan_completed",
+    createdAt: { $gte: weekAgo },
+  });
+  if (recent) return null;
+
+  return awardPoints(userId, "meal_plan_completed", `Completed weekly meal plan "${plan.name}"`, plan._id);
 };
 
 const emptyTotals = () => ({
@@ -133,7 +153,8 @@ export const createMealPlan = asyncHandler(async (req, res) => {
     reminderEnabled: !!reminderEnabled,
   });
 
-  res.status(201).json({ success: true, plan });
+  const reward = await rewardCompletedWeek(plan, req.user._id);
+  res.status(201).json({ success: true, plan, pointsAwarded: reward?.points || 0 });
 });
 
 // @desc   Update a meal plan
@@ -160,7 +181,8 @@ export const updateMealPlan = asyncHandler(async (req, res) => {
 
   await plan.save();
 
-  res.json({ success: true, plan });
+  const reward = await rewardCompletedWeek(plan, req.user._id);
+  res.json({ success: true, plan, pointsAwarded: reward?.points || 0 });
 });
 
 // @desc   Delete a meal plan

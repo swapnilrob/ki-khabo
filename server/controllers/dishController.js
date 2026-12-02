@@ -3,7 +3,9 @@ import mongoose from "mongoose";
 import Dish from "../models/Dish.js";
 import Restaurant from "../models/Restaurant.js";
 import Review from "../models/Review.js";
-import { applyDietaryFilter } from "../utils/applyDietaryFilter.js";
+import Order from "../models/Order.js";
+import { describeDietaryFit } from "../utils/applyDietaryFilter.js";
+import { getRemainingCalories } from "../utils/dailyIntakeSummary.js";
 
 // Guard against invalid ObjectIds — without this Mongoose throws a CastError
 // that the shared error middleware turns into an ugly 500.
@@ -70,14 +72,16 @@ export const getRestaurantProfile = asyncHandler(async (req, res) => {
     isAvailable: true,
   }).sort({ category: 1, name: 1 });
 
-  // M1-3 — hide anything unsafe (allergens) or off-diet for whoever's
-  // logged in. req.user is only set when optionalAuth found a valid token,
-  // so guests still see the full menu.
-  const { visible: dishes, hiddenCount } = applyDietaryFilter(allDishes, req.user);
+  // M1-3 — nothing is hidden. Each dish says how it fits the logged-in
+  // user (allergens they flagged, diets it isn't tagged for) so the page can
+  // warn instead of silently dropping dishes. req.user is only set when
+  // optionalAuth found a valid token; guests get dietary: null.
+  const dishes = allDishes.map((d) => ({ ...publicDish(d), dietary: describeDietaryFit(d, req.user) }));
+  const conflictCount = dishes.filter((d) => d.dietary && !d.dietary.fits).length;
 
   // Group the menu by category so the frontend can render sections directly
   const menuByCategory = dishes.reduce((acc, d) => {
-    (acc[d.category] ||= []).push(publicDish(d));
+    (acc[d.category] ||= []).push(d);
     return acc;
   }, {});
 
@@ -97,10 +101,127 @@ export const getRestaurantProfile = asyncHandler(async (req, res) => {
       totalReviews: restaurant.totalReviews,
     },
     menuCount: dishes.length,
-    hiddenCount,
-    filtered: hiddenCount > 0,
+    // Dishes that clash with the user's allergies/diet (shown, but flagged)
+    conflictCount,
+    hasDietaryProfile: dishes.some((d) => d.dietary),
     menuByCategory,
-    menu: dishes.map(publicDish),
+    menu: dishes,
+  });
+});
+
+// @desc   "For you" strip on the restaurant page: dishes you ordered here
+//         before, plus suggestions that fit your diet and today's calories.
+//         Guests (and first-time visitors) get the restaurant's most popular
+//         dishes. Rule-based and instant; the page offers the AI Assistant
+//         for a deeper, conversational answer.
+// @route  GET /api/dishes/restaurant/:restaurantId/for-you
+// @access Public (optionalAuth personalises it)
+export const getRestaurantForYou = asyncHandler(async (req, res) => {
+  const { restaurantId } = req.params;
+  assertValidId(restaurantId, res, "restaurant id");
+
+  const restaurant = await Restaurant.findOne({ _id: restaurantId, status: "approved", isActive: true })
+    .select("businessName");
+  if (!restaurant) {
+    res.status(404);
+    throw new Error("Restaurant not found or not yet approved");
+  }
+
+  const rid = restaurant._id;
+  const viewer = req.user?.role === "user" ? req.user : null;
+  const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const countedStatuses = ["approved", "completed"];
+
+  const [dishes, popularAgg, mineAgg, calories] = await Promise.all([
+    Dish.find({ restaurant: rid, isAvailable: true }),
+    // Most-ordered dishes here in the last 30 days (everyone)
+    Order.aggregate([
+      { $match: { restaurant: rid, type: "order", status: { $in: countedStatuses }, createdAt: { $gte: monthAgo } } },
+      { $unwind: "$items" },
+      { $group: { _id: "$items.dish", qty: { $sum: "$items.quantity" } } },
+    ]),
+    // What this user has ordered here before
+    viewer
+      ? Order.aggregate([
+          { $match: { user: viewer._id, restaurant: rid, type: "order", status: { $in: countedStatuses } } },
+          { $unwind: "$items" },
+          {
+            $group: {
+              _id: "$items.dish",
+              timesOrdered: { $sum: "$items.quantity" },
+              lastOrderedAt: { $max: "$createdAt" },
+            },
+          },
+          { $sort: { lastOrderedAt: -1, timesOrdered: -1 } },
+        ])
+      : [],
+    viewer ? getRemainingCalories(viewer) : null,
+  ]);
+
+  const byId = new Map(dishes.map((d) => [String(d._id), d]));
+  const popularity = new Map(popularAgg.map((p) => [String(p._id), p.qty]));
+
+  const shape = (d, reasons = []) => ({
+    ...publicDish(d),
+    dietary: describeDietaryFit(d, viewer),
+    reasons,
+  });
+
+  // ── Order again (still on the menu) ──
+  const orderAgain = mineAgg
+    .filter((m) => byId.has(String(m._id)))
+    .slice(0, 4)
+    .map((m) => ({
+      ...shape(byId.get(String(m._id)), [
+        `You've ordered this ${m.timesOrdered} time${m.timesOrdered === 1 ? "" : "s"}`,
+      ]),
+      timesOrdered: m.timesOrdered,
+      lastOrderedAt: m.lastOrderedAt,
+    }));
+  const taken = new Set(orderAgain.map((d) => String(d.id)));
+
+  // ── Suggestions ──
+  const remaining = calories?.remaining ?? null;
+  const prefs = viewer?.dietaryPreferences || [];
+
+  const scored = dishes
+    .filter((d) => !taken.has(String(d._id)))
+    .map((d) => {
+      const fit = describeDietaryFit(d, viewer);
+      const cal = d.nutrition?.calories || 0;
+      const sold = popularity.get(String(d._id)) || 0;
+      const withinCalories = remaining != null && cal > 0 && cal <= remaining;
+      // Never suggest something the user is allergic to or that breaks their diet
+      if (fit && !fit.fits) return null;
+
+      const score =
+        (d.averageRating || 0) * Math.min(d.totalReviews || 0, 10) + // well-rated, with some reviews behind it
+        Math.min(sold, 30) * 1.5 + // popular this month
+        (withinCalories ? 15 : 0); // fits what's left of today's calories
+
+      const reasons = [];
+      if (fit && prefs.length) reasons.push(`Fits your ${prefs.join(" + ")} diet`);
+      if (withinCalories) reasons.push(`${cal} kcal — within the ${remaining} kcal you have left today`);
+      if (d.averageRating > 0 && d.totalReviews > 0) reasons.push(`${d.averageRating}★ from ${d.totalReviews} review${d.totalReviews === 1 ? "" : "s"}`);
+      if (sold > 0) reasons.push(`Ordered ${sold} time${sold === 1 ? "" : "s"} here this month`);
+      if (reasons.length === 0) reasons.push("Popular pick on this menu");
+
+      return { d, score, reasons };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.score - a.score || (b.d.averageRating || 0) - (a.d.averageRating || 0));
+
+  const suggestions = scored.slice(0, 3).map(({ d, reasons }) => shape(d, reasons.slice(0, 2)));
+
+  res.json({
+    success: true,
+    restaurant: { id: rid, businessName: restaurant.businessName },
+    personalized: !!viewer,
+    orderAgain,
+    suggestions,
+    calories: calories ? { goal: calories.goal, consumed: calories.consumed, remaining: calories.remaining } : null,
+    // Prefilled question for the AI Assistant (Premium) on this menu
+    aiPrompt: `I'm looking at the menu of ${restaurant.businessName}. Based on my goal and what I've eaten today, what should I order?`,
   });
 });
 
