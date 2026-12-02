@@ -5,16 +5,24 @@ import {
   createMealPlan,
   updateMealPlan,
   deleteMealPlan,
+  sendReminderNow,
+  runRemindersCron,
 } from "../controllers/mealPlanController.js";
 import { protect } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-// Every route requires login
+// External cron trigger — authenticated by x-cron-secret, not by login,
+// so it must be registered BEFORE router.use(protect).
+router.get("/reminders/run", runRemindersCron);
+router.post("/reminders/run", runRemindersCron);
+
+// Every route below requires login
 router.use(protect);
 
 router.get("/my-plans", getMyMealPlans);
 router.post("/", createMealPlan);
+router.post("/:id/send-reminder", sendReminderNow);
 router.get("/:id", getMealPlanById);
 router.put("/:id", updateMealPlan);
 router.delete("/:id", deleteMealPlan);

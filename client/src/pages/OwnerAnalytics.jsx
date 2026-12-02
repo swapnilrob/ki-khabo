@@ -1,243 +1,503 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  ResponsiveContainer, LineChart, Line, BarChart, Bar,
+  XAxis, YAxis, CartesianGrid, Tooltip,
+} from "recharts";
 import AppLayout from "../components/AppLayout";
-import { Card } from "../components/ui";
+import { Card, Badge, StarRating } from "../components/ui";
 import {
   fetchMenuOverview, fetchDishRankings, fetchRatingTrend, fetchReviewSummary,
-  fetchOrderOverview, fetchBestSellers, fetchRevenueTrend,
+  fetchOrderOverview, fetchBestSellers, fetchRevenueTrend, fetchRevenueByCategory,
 } from "../api/analytics";
-import StarRating from "../components/StarRating";
+import "./OwnerAnalytics.css";
 
-const STATUS_COLORS = {
-  pending: "var(--kk-orange)", approved: "var(--kk-blue)", completed: "var(--kk-green)",
-  rejected: "var(--kk-red)", cancelled: "var(--kk-text-muted)", rescheduled: "var(--kk-blue)",
+// ─────────────────────────────────────────────────────────────
+// Constants & helpers
+// ─────────────────────────────────────────────────────────────
+
+const CATEGORIES = ["appetizer", "main", "dessert", "beverage", "side", "combo"];
+
+const PRESETS = [
+  { key: "7d", label: "7 days", days: 7 },
+  { key: "30d", label: "30 days", days: 30 },
+  { key: "90d", label: "90 days", days: 90 },
+  { key: "365d", label: "12 months", days: 365 },
+  { key: "all", label: "All time", days: null },
+];
+
+const STATUS_VARIANT = {
+  pending: "neutral", approved: "info", completed: "success",
+  rejected: "danger", cancelled: "neutral", rescheduled: "info",
 };
 
+// Recharts takes SVG props, not CSS — tokens still drive every colour
+const AXIS_TICK = { fontSize: 11, fill: "var(--kk-text-muted)", fontFamily: "var(--kk-font-mono)" };
+
+const toISODate = (d) => d.toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
+
+const presetRange = (days) => {
+  if (!days) return { from: "", to: "" };
+  const to = new Date();
+  const from = new Date();
+  from.setDate(from.getDate() - (days - 1));
+  return { from: toISODate(from), to: toISODate(to) };
+};
+
+const taka = (n) => "৳" + Math.round(n || 0).toLocaleString("en-IN");
+
+const formatPeriod = (period, bucket) => {
+  if (bucket === "day") {
+    return new Date(period + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  }
+  const [y, m] = period.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString("en-GB", { month: "short", year: "2-digit" });
+};
+
+const formatDay = (iso) =>
+  new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+const categoryLabel = (c) => (c === "removed" ? "Removed dishes" : c.charAt(0).toUpperCase() + c.slice(1));
+
+// ─────────────────────────────────────────────────────────────
+// Chart tooltips (styled with kk- classes, not inline styles)
+// ─────────────────────────────────────────────────────────────
+
+function RevenueTooltip({ active, payload }) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0].payload;
+  return (
+    <div className="kk-chart-tooltip">
+      <div className="kk-chart-tooltip__label">{p.label}</div>
+      <div className="kk-chart-tooltip__value">{taka(p.revenue)}</div>
+      <div className="kk-chart-tooltip__meta">{p.orderCount} order{p.orderCount === 1 ? "" : "s"}</div>
+    </div>
+  );
+}
+
+function RatingTooltip({ active, payload }) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0].payload;
+  return (
+    <div className="kk-chart-tooltip">
+      <div className="kk-chart-tooltip__label">{p.label}</div>
+      <div className="kk-chart-tooltip__value">{p.avgRating} ★</div>
+      <div className="kk-chart-tooltip__meta">{p.reviewCount} review{p.reviewCount === 1 ? "" : "s"}</div>
+    </div>
+  );
+}
+
+function CategoryTooltip({ active, payload }) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0].payload;
+  return (
+    <div className="kk-chart-tooltip">
+      <div className="kk-chart-tooltip__label">{p.label}</div>
+      <div className="kk-chart-tooltip__value">{taka(p.revenue)}</div>
+      <div className="kk-chart-tooltip__meta">{p.share}% of revenue · {p.quantity} sold</div>
+    </div>
+  );
+}
+
+function EmptyChart({ children }) {
+  return <div className="kk-analytics__empty">{children}</div>;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Page
+// ─────────────────────────────────────────────────────────────
+
 export default function OwnerAnalytics() {
-  const [overview, setOverview] = useState(null);
-  const [rankings, setRankings] = useState(null);
-  const [trend, setTrend] = useState([]);
-  const [reviewSummary, setReviewSummary] = useState(null);
-  const [orderOverview, setOrderOverview] = useState(null);
-  const [bestSellers, setBestSellers] = useState([]);
-  const [revenueTrend, setRevenueTrend] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [preset, setPreset] = useState("all");
+  const [range, setRange] = useState({ from: "", to: "" });
+  const [category, setCategory] = useState("all");
+
+  const [menu, setMenu] = useState(null);       // menu overview + rankings (all time)
+  const [stats, setStats] = useState(null);     // everything that follows the date range
+  const [trend, setTrend] = useState({ bucket: "month", data: [] });
   const [error, setError] = useState("");
 
+  const rangeInvalid = range.from && range.to && range.from > range.to;
+
+  // Menu data — loaded once
   useEffect(() => {
-    Promise.all([
-      fetchMenuOverview(), fetchDishRankings(), fetchRatingTrend(), fetchReviewSummary(),
-      fetchOrderOverview(), fetchBestSellers(), fetchRevenueTrend(),
-    ])
-      .then(([ov, rk, tr, rs, oo, bs, rv]) => {
-        setOverview(ov.overview); setRankings(rk.rankings); setTrend(tr.trend); setReviewSummary(rs.summary);
-        setOrderOverview(oo.orderOverview); setBestSellers(bs.bestSellers || []); setRevenueTrend(rv.revenueTrend || []);
-      })
-      .catch((err) => setError(err.response?.data?.message || "Could not load analytics"))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    Promise.all([fetchMenuOverview(), fetchDishRankings()])
+      .then(([ov, rk]) => { if (!cancelled) setMenu({ overview: ov.overview, rankings: rk.rankings }); })
+      .catch((err) => { if (!cancelled) setError(err.response?.data?.message || "Could not load menu analytics"); });
+    return () => { cancelled = true; };
   }, []);
 
-  if (loading) return <AppLayout><p style={{ padding: 24, color: "var(--kk-text-muted)" }}>Loading analytics...</p></AppLayout>;
-  if (error) return <AppLayout><div style={{ background: "var(--kk-red-light)", color: "var(--kk-red)", padding: "10px 16px", borderRadius: "var(--kk-radius-sm)", margin: 24, fontSize: 13 }}>{error}</div></AppLayout>;
+  // Range-dependent data
+  useEffect(() => {
+    if (rangeInvalid) return;
+    let cancelled = false;
+    Promise.all([
+      fetchOrderOverview(range), fetchBestSellers(range), fetchRevenueByCategory(range),
+      fetchRatingTrend(range), fetchReviewSummary(range),
+    ])
+      .then(([oo, bs, rc, rt, rs]) => {
+        if (cancelled) return;
+        setError("");
+        setStats({
+          orders: oo.orderOverview,
+          bestSellers: bs.bestSellers || [],
+          byCategory: (rc.categories || []).map((c) => ({ ...c, label: categoryLabel(c.category) })),
+          ratingTrend: (rt.trend || []).map((t) => ({ ...t, label: formatPeriod(t.period, rt.bucket) })),
+          reviews: rs.summary,
+        });
+      })
+      .catch((err) => { if (!cancelled) setError(err.response?.data?.message || "Could not load analytics"); });
+    return () => { cancelled = true; };
+  }, [range, rangeInvalid]);
 
-  const ov = overview;
-  const rs = reviewSummary;
-  const oo = orderOverview;
+  // Revenue trend — follows the range and the category picker
+  useEffect(() => {
+    if (rangeInvalid) return;
+    let cancelled = false;
+    fetchRevenueTrend(range, category)
+      .then((res) => {
+        if (cancelled) return;
+        setTrend({
+          bucket: res.bucket,
+          data: (res.revenueTrend || []).map((t) => ({ ...t, label: formatPeriod(t.period, res.bucket) })),
+        });
+      })
+      .catch((err) => { if (!cancelled) setError(err.response?.data?.message || "Could not load revenue trend"); });
+    return () => { cancelled = true; };
+  }, [range, category, rangeInvalid]);
+
+  const choosePreset = (p) => {
+    setPreset(p.key);
+    setRange(presetRange(p.days));
+  };
+
+  const changeDate = (field, value) => {
+    setPreset("custom");
+    setRange((r) => ({ ...r, [field]: value }));
+  };
+
+  const rangeText =
+    !range.from && !range.to ? "All time"
+      : `${range.from ? formatDay(range.from) : "Beginning"} – ${range.to ? formatDay(range.to) : "Today"}`;
+
+  if (!menu || !stats) {
+    return (
+      <AppLayout>
+        {error ? <div className="kk-error">{error}</div> : <p className="kk-analytics__loading">Loading analytics…</p>}
+      </AppLayout>
+    );
+  }
+
+  const ov = menu.overview;
+  const rankings = menu.rankings;
+  const oo = stats.orders;
+  const rs = stats.reviews;
+
+  const tiles = [
+    { label: "Orders", value: oo.totalOrders, tone: "blue" },
+    { label: "Reservations", value: oo.totalReservations, tone: "blue" },
+    { label: "Revenue", value: taka(oo.totalRevenue), tone: "green" },
+    { label: "Avg order", value: taka(oo.avgOrderValue), tone: "default" },
+    { label: "Reviews", value: rs.totalReviews, tone: "orange" },
+    { label: "Avg rating", value: rs.avgRating || "—", tone: "orange" },
+    { label: "Dishes", value: ov.totalDishes, tone: "default", note: "menu" },
+    { label: "Available", value: ov.available, tone: "green", note: "menu" },
+  ];
 
   return (
     <AppLayout>
-      <h2 className="kk-page-title">Restaurant Analytics</h2>
-      <p className="kk-page-subtitle">Menu performance, orders, revenue, ratings, and review insights</p>
+      <div className="kk-analytics">
+        <Link to="/owner" className="kk-btn kk-btn--ghost kk-btn--sm kk-analytics__back">← Owner dashboard</Link>
+        <h2 className="kk-page-title">Restaurant Analytics</h2>
+        <p className="kk-page-subtitle">Orders, revenue, ratings and menu performance</p>
 
-      {/* ── Top stat cards ── */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "var(--kk-space-3)", marginBottom: "var(--kk-space-6)" }}>
-        {[
-          { val: ov?.totalDishes || 0, label: "Dishes", color: "var(--kk-orange)" },
-          { val: ov?.available || 0, label: "Available", color: "var(--kk-green)" },
-          { val: oo?.totalOrders || 0, label: "Orders", color: "var(--kk-blue)" },
-          { val: oo?.totalReservations || 0, label: "Reservations", color: "var(--kk-blue)" },
-          { val: "৳" + (oo?.totalRevenue || 0), label: "Revenue", color: "var(--kk-green)" },
-          { val: "৳" + (oo?.avgOrderValue || 0), label: "Avg Order", color: "var(--kk-text)" },
-          { val: rs?.totalReviews || 0, label: "Reviews", color: "var(--kk-orange)" },
-          { val: rs?.avgRating || 0, label: "Avg Rating", color: "var(--kk-orange)" },
-        ].map((s) => (
-          <Card compact key={s.label} style={{ textAlign: "center", padding: "var(--kk-space-4)" }}>
-            <div style={{ fontSize: 24, fontWeight: 700, color: s.color }}>{s.val}</div>
-            <div style={{ fontSize: 11, color: "var(--kk-text-muted)", textTransform: "uppercase", fontFamily: "var(--kk-font-mono)", letterSpacing: "0.04em" }}>{s.label}</div>
+        {/* ── Date range ── */}
+        <Card compact className="kk-analytics__filters">
+          <div className="kk-analytics__presets">
+            {PRESETS.map((p) => (
+              <button
+                key={p.key}
+                className={`kk-btn kk-btn--sm ${preset === p.key ? "kk-btn--secondary" : "kk-btn--ghost"}`}
+                onClick={() => choosePreset(p)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div className="kk-analytics__dates">
+            <div className="kk-input-group">
+              <label>From</label>
+              <input className="kk-input" type="date" value={range.from} max={range.to || undefined}
+                onChange={(e) => changeDate("from", e.target.value)} />
+            </div>
+            <div className="kk-input-group">
+              <label>To</label>
+              <input className="kk-input" type="date" value={range.to} min={range.from || undefined}
+                onChange={(e) => changeDate("to", e.target.value)} />
+            </div>
+          </div>
+        </Card>
+
+        <p className="kk-analytics__range">Showing: <strong>{rangeText}</strong></p>
+        {rangeInvalid && <div className="kk-error">“From” must be on or before “To”.</div>}
+        {error && <div className="kk-error">{error}</div>}
+
+        {/* ── Stat tiles ── */}
+        <div className="kk-analytics__tiles">
+          {tiles.map((t) => (
+            <Card compact key={t.label} className="kk-stat-tile">
+              <div className={`kk-stat-tile__value kk-stat-tile__value--${t.tone}`}>{t.value}</div>
+              <div className="kk-stat-tile__label">{t.label}{t.note && <span> · {t.note}</span>}</div>
+            </Card>
+          ))}
+        </div>
+
+        {/* ── Revenue trend ── */}
+        <Card className="kk-analytics__section">
+          <div className="kk-analytics__section-head">
+            <h3 className="kk-section-title">
+              Revenue {trend.bucket === "day" ? "by day" : "by month"}
+              {category !== "all" && <Badge variant="default">{categoryLabel(category)}</Badge>}
+            </h3>
+            <select className="kk-input kk-analytics__select" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="all">All categories</option>
+              {CATEGORIES.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}
+            </select>
+          </div>
+          {trend.data.length === 0 ? (
+            <EmptyChart>No revenue in this period.</EmptyChart>
+          ) : (
+            <ResponsiveContainer width="100%" height={260}>
+              <LineChart data={trend.data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+                <CartesianGrid stroke="var(--kk-border-light)" vertical={false} />
+                <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: "var(--kk-border)" }} />
+                <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={72} tickFormatter={taka} />
+                <Tooltip content={<RevenueTooltip />} cursor={{ stroke: "var(--kk-border)" }} />
+                <Line
+                  type="monotone" dataKey="revenue" stroke="var(--kk-orange)" strokeWidth={2}
+                  dot={{ r: 4, fill: "var(--kk-orange)", strokeWidth: 0 }}
+                  activeDot={{ r: 6, stroke: "var(--kk-white)", strokeWidth: 2 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
+        </Card>
+
+        {/* ── Revenue by category ── */}
+        <Card className="kk-analytics__section">
+          <h3 className="kk-section-title">Revenue by menu category</h3>
+          {stats.byCategory.length === 0 ? (
+            <EmptyChart>No completed or approved orders in this period.</EmptyChart>
+          ) : (
+            <>
+              <ResponsiveContainer width="100%" height={Math.max(140, stats.byCategory.length * 44)}>
+                <BarChart data={stats.byCategory} layout="vertical" margin={{ top: 0, right: 24, bottom: 0, left: 8 }}>
+                  <CartesianGrid stroke="var(--kk-border-light)" horizontal={false} />
+                  <XAxis type="number" tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={taka} />
+                  <YAxis type="category" dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} width={110} />
+                  <Tooltip content={<CategoryTooltip />} cursor={{ fill: "var(--kk-orange-pale)" }} />
+                  <Bar dataKey="revenue" fill="var(--kk-orange)" radius={[0, 4, 4, 0]} barSize={20} />
+                </BarChart>
+              </ResponsiveContainer>
+
+              <div className="kk-table-wrap kk-analytics__table">
+                <table className="kk-table">
+                  <thead>
+                    <tr><th>Category</th><th>Revenue</th><th>Share</th><th>Items sold</th><th>Orders</th><th></th></tr>
+                  </thead>
+                  <tbody>
+                    {stats.byCategory.map((c) => (
+                      <tr key={c.category}>
+                        <td className="kk-table__primary">{c.label}</td>
+                        <td>{taka(c.revenue)}</td>
+                        <td><span className="kk-table__code">{c.share}%</span></td>
+                        <td>{c.quantity}</td>
+                        <td>{c.orderCount}</td>
+                        <td>
+                          {CATEGORIES.includes(c.category) && (
+                            <button className="kk-btn kk-btn--ghost kk-btn--sm" onClick={() => setCategory(c.category)}>
+                              View trend
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </Card>
+
+        {/* ── Best sellers ── */}
+        <Card className="kk-analytics__section">
+          <h3 className="kk-section-title">Best-selling dishes</h3>
+          {stats.bestSellers.length === 0 ? (
+            <EmptyChart>No sales in this period.</EmptyChart>
+          ) : (
+            <div className="kk-table-wrap">
+              <table className="kk-table">
+                <thead>
+                  <tr><th>#</th><th>Dish</th><th>Category</th><th>Sold</th><th>Orders</th><th>Revenue</th></tr>
+                </thead>
+                <tbody>
+                  {stats.bestSellers.map((d, i) => (
+                    <tr key={d._id || i}>
+                      <td><span className="kk-table__code">{i + 1}</span></td>
+                      <td className="kk-table__primary">{d.name}</td>
+                      <td>{categoryLabel(d.category || "removed")}</td>
+                      <td>{d.totalQuantity}</td>
+                      <td>{d.orderCount}</td>
+                      <td>{taka(d.totalRevenue)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        {/* ── Order status ── */}
+        {Object.keys(oo.statusBreakdown || {}).length > 0 && (
+          <Card className="kk-analytics__section">
+            <h3 className="kk-section-title">Order & reservation status</h3>
+            <div className="kk-analytics__chips">
+              {Object.entries(oo.statusBreakdown).map(([status, count]) => (
+                <div key={status} className="kk-analytics__chip">
+                  <span className="kk-analytics__chip-value">{count}</span>
+                  <Badge variant={STATUS_VARIANT[status] || "neutral"}>{status}</Badge>
+                </div>
+              ))}
+            </div>
           </Card>
-        ))}
-      </div>
+        )}
 
-      {/* ── Order Status Breakdown ── */}
-      {oo?.statusBreakdown && Object.keys(oo.statusBreakdown).length > 0 && (
-        <Card style={{ marginBottom: "var(--kk-space-6)", padding: "var(--kk-space-5)" }}>
-          <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: "var(--kk-space-4)" }}>Order Status</h3>
-          <div style={{ display: "flex", gap: "var(--kk-space-3)", flexWrap: "wrap" }}>
-            {Object.entries(oo.statusBreakdown).map(([status, count]) => (
-              <div key={status} style={{ padding: "var(--kk-space-3) var(--kk-space-5)", borderRadius: "var(--kk-radius-sm)", background: "var(--kk-bg)", textAlign: "center", minWidth: 100, border: "1px solid var(--kk-border-light)" }}>
-                <div style={{ fontSize: 22, fontWeight: 700, color: STATUS_COLORS[status] || "var(--kk-text)" }}>{count}</div>
-                <div style={{ fontSize: 12, color: "var(--kk-text-muted)", textTransform: "capitalize" }}>{status}</div>
-              </div>
-            ))}
-          </div>
+        {/* ── Rating trend ── */}
+        <Card className="kk-analytics__section">
+          <h3 className="kk-section-title">Restaurant rating over time</h3>
+          {stats.ratingTrend.length === 0 ? (
+            <EmptyChart>No restaurant reviews in this period.</EmptyChart>
+          ) : (
+            <ResponsiveContainer width="100%" height={220}>
+              <LineChart data={stats.ratingTrend} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+                <CartesianGrid stroke="var(--kk-border-light)" vertical={false} />
+                <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: "var(--kk-border)" }} />
+                <YAxis domain={[0, 5]} ticks={[1, 2, 3, 4, 5]} tick={AXIS_TICK} tickLine={false} axisLine={false} width={32} />
+                <Tooltip content={<RatingTooltip />} cursor={{ stroke: "var(--kk-border)" }} />
+                <Line
+                  type="monotone" dataKey="avgRating" stroke="var(--kk-orange)" strokeWidth={2}
+                  dot={{ r: 4, fill: "var(--kk-orange)", strokeWidth: 0 }}
+                  activeDot={{ r: 6, stroke: "var(--kk-white)", strokeWidth: 2 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
         </Card>
-      )}
 
-      {/* ── Revenue Trend ── */}
-      {revenueTrend.length > 0 && (
-        <Card style={{ marginBottom: "var(--kk-space-6)", padding: "var(--kk-space-5)" }}>
-          <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: "var(--kk-space-4)" }}>Revenue Trend (Monthly)</h3>
-          <div style={{ display: "flex", gap: "var(--kk-space-3)", flexWrap: "wrap" }}>
-            {revenueTrend.map((t) => (
-              <div key={t.month} style={{ padding: "var(--kk-space-3) var(--kk-space-4)", borderRadius: "var(--kk-radius-sm)", background: "var(--kk-bg)", textAlign: "center", border: "1px solid var(--kk-border-light)" }}>
-                <div style={{ fontSize: 18, fontWeight: 700, color: "var(--kk-green)" }}>{"৳" + t.revenue}</div>
-                <div style={{ fontSize: 11, color: "var(--kk-text-muted)", fontFamily: "var(--kk-font-mono)" }}>{t.month}</div>
-                <div style={{ fontSize: 11, color: "var(--kk-text-muted)" }}>{t.orderCount} orders</div>
+        {/* ── Review summary ── */}
+        <Card className="kk-analytics__section">
+          <h3 className="kk-section-title">Review summary</h3>
+          {rs.totalReviews === 0 ? (
+            <EmptyChart>No reviews in this period.</EmptyChart>
+          ) : (
+            <>
+              <div className="kk-analytics__review-head">
+                <StarRating value={rs.avgRating} size="lg" />
+                <span className="kk-analytics__muted">from {rs.totalReviews} reviews</span>
               </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {/* ── Best Sellers ── */}
-      {bestSellers.length > 0 && (
-        <Card style={{ marginBottom: "var(--kk-space-6)", padding: "var(--kk-space-5)" }}>
-          <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: "var(--kk-space-4)" }}>Best Selling Dishes</h3>
-          {bestSellers.map((d, i) => (
-            <div key={d._id || i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "var(--kk-space-3) 0", borderBottom: i < bestSellers.length - 1 ? "1px solid var(--kk-border-light)" : "none" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ fontWeight: 700, color: "var(--kk-text-muted)", width: 24, fontFamily: "var(--kk-font-mono)" }}>#{i + 1}</span>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 14 }}>{d.name}</div>
-                  <small style={{ color: "var(--kk-text-muted)" }}>{d.orderCount} orders</small>
-                </div>
+              <div className="kk-analytics__review-counts">
+                <span>Restaurant: <strong>{rs.restaurantReviews}</strong></span>
+                <span>Dish: <strong>{rs.dishReviews}</strong></span>
+                <span>Responded: <strong>{rs.responded}</strong></span>
+                <span>Awaiting reply: <strong>{rs.awaitingResponse}</strong></span>
+                {rs.awaitingResponse > 0 && (
+                  <Link to="/owner/reviews" className="kk-btn kk-btn--secondary kk-btn--sm">Reply to reviews</Link>
+                )}
               </div>
-              <div style={{ textAlign: "right" }}>
-                <div style={{ fontWeight: 700, color: "var(--kk-green)" }}>{"৳" + d.totalRevenue}</div>
-                <small style={{ color: "var(--kk-text-muted)" }}>{d.totalQuantity} sold</small>
-              </div>
-            </div>
-          ))}
-        </Card>
-      )}
-
-      {/* ── Review Summary ── */}
-      {rs && (
-        <Card style={{ marginBottom: "var(--kk-space-6)", padding: "var(--kk-space-5)" }}>
-          <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: "var(--kk-space-4)" }}>Review Summary</h3>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: "var(--kk-space-4)" }}>
-            <StarRating value={rs.avgRating} size={20} />
-            <span style={{ fontSize: 22, fontWeight: 700 }}>{rs.avgRating}</span>
-            <span style={{ color: "var(--kk-text-muted)", fontSize: 13 }}>from {rs.totalReviews} reviews</span>
-          </div>
-          <div style={{ display: "flex", gap: "var(--kk-space-5)", flexWrap: "wrap", fontSize: 14, marginBottom: "var(--kk-space-4)" }}>
-            <span>Restaurant: <strong>{rs.restaurantReviews}</strong></span>
-            <span>Dish: <strong>{rs.dishReviews}</strong></span>
-            <span style={{ color: "var(--kk-green)" }}>Responded: <strong>{rs.responded}</strong></span>
-            <span style={{ color: "var(--kk-orange)" }}>Awaiting: <strong>{rs.awaitingResponse}</strong></span>
-          </div>
-          <div>
-            {[5, 4, 3, 2, 1].map((star) => {
-              const count = rs.starDistribution?.[star] || 0;
-              const pct = rs.totalReviews > 0 ? (count / rs.totalReviews) * 100 : 0;
-              return (
-                <div key={star} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                  <span style={{ width: 20, textAlign: "right", fontSize: 13, fontWeight: 600, fontFamily: "var(--kk-font-mono)" }}>{star}★</span>
-                  <div style={{ flex: 1, height: 14, background: "var(--kk-border-light)", borderRadius: 7, overflow: "hidden" }}>
-                    <div style={{ height: "100%", width: pct + "%", background: star >= 4 ? "var(--kk-green)" : star === 3 ? "var(--kk-orange)" : "var(--kk-red)", borderRadius: 7, transition: "width 0.4s" }} />
+              {[5, 4, 3, 2, 1].map((star) => {
+                const count = rs.starDistribution?.[star] || 0;
+                const pct = rs.totalReviews > 0 ? (count / rs.totalReviews) * 100 : 0;
+                const tone = star >= 4 ? "high" : star === 3 ? "mid" : "low";
+                return (
+                  <div key={star} className="kk-analytics__dist-row">
+                    <span className="kk-analytics__dist-star">{star}★</span>
+                    <div className="kk-analytics__dist-track">
+                      {/* width is data, so it is the one inline style here */}
+                      <div className={`kk-analytics__dist-fill kk-analytics__dist-fill--${tone}`} style={{ width: pct + "%" }} />
+                    </div>
+                    <span className="kk-analytics__dist-count">{count}</span>
                   </div>
-                  <span style={{ width: 30, fontSize: 12, color: "var(--kk-text-muted)", fontFamily: "var(--kk-font-mono)" }}>{count}</span>
+                );
+              })}
+            </>
+          )}
+        </Card>
+
+        {/* ── Menu (all time) ── */}
+        <div className="kk-analytics__two-col">
+          <Card className="kk-analytics__section">
+            <h3 className="kk-section-title">Top rated dishes <span className="kk-analytics__muted">all time</span></h3>
+            {rankings.topRated.length === 0 ? (
+              <EmptyChart>No dish reviews yet.</EmptyChart>
+            ) : (
+              rankings.topRated.map((d, i) => (
+                <div key={d.id} className="kk-analytics__rank-row">
+                  <span className="kk-analytics__rank-num">#{i + 1}</span>
+                  <div className="kk-analytics__rank-main">
+                    <div className="kk-analytics__rank-name">{d.name}</div>
+                    <div className="kk-analytics__rank-meta">{categoryLabel(d.category)} · {taka(d.price)} · {d.calories} kcal</div>
+                  </div>
+                  <StarRating value={d.averageRating} count={d.totalReviews} size="sm" />
                 </div>
-              );
-            })}
-          </div>
-        </Card>
-      )}
+              ))
+            )}
+          </Card>
 
-      {/* ── Category Breakdown ── */}
-      {ov?.categoryBreakdown?.length > 0 && (
-        <Card style={{ marginBottom: "var(--kk-space-6)", padding: "var(--kk-space-5)" }}>
-          <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: "var(--kk-space-4)" }}>Menu by Category</h3>
-          <div style={{ display: "flex", gap: "var(--kk-space-3)", flexWrap: "wrap" }}>
-            {ov.categoryBreakdown.map((cat) => (
-              <div key={cat.category} style={{ padding: "var(--kk-space-3) var(--kk-space-5)", borderRadius: "var(--kk-radius-sm)", background: "var(--kk-bg)", textAlign: "center", minWidth: 100, border: "1px solid var(--kk-border-light)" }}>
-                <div style={{ fontSize: 22, fontWeight: 700, color: "var(--kk-orange)" }}>{cat.count}</div>
-                <div style={{ fontSize: 12, color: "var(--kk-text-muted)", textTransform: "capitalize" }}>{cat.category}</div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {/* ── Price Distribution ── */}
-      {ov?.priceRanges && (
-        <Card style={{ marginBottom: "var(--kk-space-6)", padding: "var(--kk-space-5)" }}>
-          <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: "var(--kk-space-4)" }}>Price Distribution</h3>
-          <div style={{ display: "flex", gap: "var(--kk-space-3)", flexWrap: "wrap" }}>
-            {ov.priceRanges.map((pr) => (
-              <div key={pr.range} style={{ padding: "var(--kk-space-3) var(--kk-space-5)", borderRadius: "var(--kk-radius-sm)", background: "var(--kk-bg)", textAlign: "center", minWidth: 100, border: "1px solid var(--kk-border-light)" }}>
-                <div style={{ fontSize: 22, fontWeight: 700 }}>{pr.count}</div>
-                <div style={{ fontSize: 12, color: "var(--kk-text-muted)" }}>{pr.range}</div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {/* ── Rating Trend ── */}
-      {trend.length > 0 && (
-        <Card style={{ marginBottom: "var(--kk-space-6)", padding: "var(--kk-space-5)" }}>
-          <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: "var(--kk-space-4)" }}>Rating Trend (Monthly)</h3>
-          <div style={{ display: "flex", gap: "var(--kk-space-3)", flexWrap: "wrap" }}>
-            {trend.map((t) => (
-              <div key={t.month} style={{ padding: "var(--kk-space-3) var(--kk-space-4)", borderRadius: "var(--kk-radius-sm)", background: "var(--kk-bg)", textAlign: "center", border: "1px solid var(--kk-border-light)" }}>
-                <div style={{ fontSize: 18, fontWeight: 700, color: t.avgRating >= 4 ? "var(--kk-green)" : t.avgRating >= 3 ? "var(--kk-orange)" : "var(--kk-red)" }}>{t.avgRating}★</div>
-                <div style={{ fontSize: 11, color: "var(--kk-text-muted)", fontFamily: "var(--kk-font-mono)" }}>{t.month}</div>
-                <div style={{ fontSize: 11, color: "var(--kk-text-muted)" }}>{t.reviewCount} reviews</div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {/* ── Top Rated ── */}
-      {rankings?.topRated?.length > 0 && (
-        <Card style={{ marginBottom: "var(--kk-space-6)", padding: "var(--kk-space-5)" }}>
-          <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: "var(--kk-space-4)" }}>Top Rated Dishes</h3>
-          {rankings.topRated.map((d, i) => (
-            <div key={d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "var(--kk-space-3) 0", borderBottom: i < rankings.topRated.length - 1 ? "1px solid var(--kk-border-light)" : "none" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ fontWeight: 700, color: "var(--kk-text-muted)", width: 24, fontFamily: "var(--kk-font-mono)" }}>#{i + 1}</span>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 14 }}>{d.name}</div>
-                  <small style={{ color: "var(--kk-text-muted)" }}>{d.category} · {"৳" + d.price} · {d.calories} kcal</small>
+          <Card className="kk-analytics__section">
+            <h3 className="kk-section-title">Needs attention <span className="kk-analytics__muted">lowest rated</span></h3>
+            {rankings.lowestRated.length === 0 ? (
+              <EmptyChart>No dish reviews yet.</EmptyChart>
+            ) : (
+              rankings.lowestRated.map((d) => (
+                <div key={d.id} className="kk-analytics__rank-row">
+                  <div className="kk-analytics__rank-main">
+                    <div className="kk-analytics__rank-name">{d.name}</div>
+                    <div className="kk-analytics__rank-meta">{categoryLabel(d.category)}</div>
+                  </div>
+                  <StarRating value={d.averageRating} count={d.totalReviews} size="sm" />
                 </div>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <StarRating value={d.averageRating} size={14} />
-                <span style={{ fontWeight: 600 }}>{d.averageRating}</span>
-                <span style={{ color: "var(--kk-text-muted)", fontSize: 12, fontFamily: "var(--kk-font-mono)" }}>({d.totalReviews})</span>
-              </div>
-            </div>
-          ))}
-        </Card>
-      )}
+              ))
+            )}
+          </Card>
+        </div>
 
-      {/* ── Needs Attention ── */}
-      {rankings?.lowestRated?.length > 0 && (
-        <Card style={{ marginBottom: "var(--kk-space-6)", padding: "var(--kk-space-5)" }}>
-          <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: "var(--kk-space-4)", color: "var(--kk-red)" }}>Needs Attention</h3>
-          <p style={{ fontSize: 13, color: "var(--kk-text-muted)", marginBottom: "var(--kk-space-3)" }}>Lowest-rated dishes — consider updating based on feedback.</p>
-          {rankings.lowestRated.map((d) => (
-            <div key={d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "var(--kk-space-2) 0", borderBottom: "1px solid var(--kk-border-light)" }}>
-              <span style={{ fontSize: 14 }}>{d.name}</span>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <StarRating value={d.averageRating} size={14} />
-                <span style={{ color: "var(--kk-red)", fontWeight: 600 }}>{d.averageRating}</span>
-              </div>
+        <div className="kk-analytics__two-col">
+          <Card className="kk-analytics__section">
+            <h3 className="kk-section-title">Menu by category</h3>
+            <div className="kk-analytics__chips">
+              {ov.categoryBreakdown.map((c) => (
+                <div key={c.category} className="kk-analytics__chip">
+                  <span className="kk-analytics__chip-value">{c.count}</span>
+                  <span className="kk-analytics__chip-label">{c.category}</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </Card>
-      )}
+          </Card>
+
+          <Card className="kk-analytics__section">
+            <h3 className="kk-section-title">Price distribution</h3>
+            <div className="kk-analytics__chips">
+              {ov.priceRanges.map((p) => (
+                <div key={p.range} className="kk-analytics__chip">
+                  <span className="kk-analytics__chip-value">{p.count}</span>
+                  <span className="kk-analytics__chip-label">{p.range}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      </div>
     </AppLayout>
   );
 }

@@ -14,3 +14,7 @@ export const updateMealPlan = (id, payload) =>
 
 export const deleteMealPlan = (id) =>
   api.delete(`/meal-planner/${id}`).then((r) => r.data);
+
+// M3-5 — send today's reminder email for this plan right now
+export const sendMealPlanReminder = (id) =>
+  api.post(`/meal-planner/${id}/send-reminder`).then((r) => r.data);

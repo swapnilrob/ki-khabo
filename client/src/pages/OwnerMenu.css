@@ -1,0 +1,178 @@
+/* ═══════════════════════════════════════════════════════════════
+   Owner Menu Management (M1-2 / M3-3)
+   ═══════════════════════════════════════════════════════════════ */
+
+.kk-owner-menu__back {
+  margin-bottom: var(--kk-space-3);
+}
+
+.kk-owner-menu__loading {
+  font-size: 13px;
+  color: var(--kk-text-muted);
+}
+
+.kk-owner-menu__toast {
+  background: var(--kk-green-light);
+  color: var(--kk-green);
+  font-size: 13px;
+  font-weight: 500;
+  padding: var(--kk-space-3) var(--kk-space-4);
+  border-radius: var(--kk-radius-sm);
+  margin-bottom: var(--kk-space-4);
+}
+
+/* ── Form ── */
+.kk-owner-menu__form {
+  margin-bottom: var(--kk-space-6);
+}
+
+.kk-owner-menu__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--kk-space-3);
+}
+
+.kk-owner-menu__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--kk-text-secondary);
+  margin-bottom: var(--kk-space-2);
+}
+
+.kk-owner-menu__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kk-space-2);
+  margin-bottom: var(--kk-space-4);
+}
+
+.kk-chip {
+  font-family: var(--kk-font-body);
+  font-size: 12px;
+  font-weight: 500;
+  padding: var(--kk-space-1) var(--kk-space-3);
+  border-radius: var(--kk-radius-pill);
+  border: 1px solid var(--kk-border);
+  background: var(--kk-bg);
+  color: var(--kk-text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.kk-chip:hover {
+  border-color: var(--kk-text-muted);
+}
+
+.kk-chip--diet {
+  background: var(--kk-green-light);
+  border-color: var(--kk-green);
+  color: var(--kk-green);
+}
+
+.kk-chip--allergen {
+  background: var(--kk-red-light);
+  border-color: var(--kk-red);
+  color: var(--kk-red);
+}
+
+.kk-owner-menu__nutrition {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--kk-space-3);
+}
+
+.kk-owner-menu__unit {
+  font-family: var(--kk-font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--kk-text-muted);
+}
+
+.kk-owner-menu__actions {
+  display: flex;
+  gap: var(--kk-space-2);
+}
+
+/* ── Dish list ── */
+.kk-owner-menu__count {
+  font-size: 12px;
+  font-weight: 400;
+  font-family: var(--kk-font-mono);
+  color: var(--kk-text-muted);
+}
+
+.kk-owner-menu__empty {
+  text-align: center;
+  padding: var(--kk-space-8);
+  color: var(--kk-text-muted);
+}
+
+.kk-owner-menu__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--kk-space-4);
+}
+
+.kk-owner-dish {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kk-space-2);
+}
+
+.kk-owner-dish--hidden {
+  background: var(--kk-bg);
+}
+
+.kk-owner-dish__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--kk-space-3);
+}
+
+.kk-owner-dish__name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--kk-space-2);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.kk-owner-dish__meta {
+  font-size: 12px;
+  font-family: var(--kk-font-mono);
+  color: var(--kk-text-muted);
+  margin-top: 2px;
+}
+
+.kk-owner-dish__price {
+  font-weight: 700;
+  color: var(--kk-orange);
+  white-space: nowrap;
+}
+
+.kk-owner-dish__desc {
+  font-size: 13px;
+  color: var(--kk-text-secondary);
+}
+
+.kk-owner-dish__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kk-space-1);
+}
+
+.kk-owner-dish__actions {
+  display: flex;
+  gap: var(--kk-space-2);
+  margin-top: auto;
+  padding-top: var(--kk-space-2);
+}
+
+@media (max-width: 600px) {
+  .kk-owner-menu__row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

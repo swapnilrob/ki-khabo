@@ -73,14 +73,39 @@ export const subscriptionEmail = (userName, action, planName) => ({
   `),
 });
 
-export const mealPlanReminderEmail = (userName, dayName, meals) => ({
-  subject: "Today's meal plan - Ki Khabo",
+// Escape user-supplied text before putting it into email HTML
+const escapeHtml = (value = "") =>
+  String(value).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+
+export const mealPlanReminderEmail = (userName, dayName, planName, meals = [], totals = {}) => ({
+  subject: "Today's meal plan (" + dayName + ") - Ki Khabo",
   html: wrapper(`
-    <h2 style="color: #1A1A1A;">Good morning, ${userName}!</h2>
-    <p>Here are your planned meals for <strong>${dayName}</strong>:</p>
+    <h2 style="color: #1A1A1A;">Good morning, ${escapeHtml(userName)}!</h2>
+    <p>Here are your planned meals for <strong>${escapeHtml(dayName)}</strong> from
+    <strong>${escapeHtml(planName)}</strong>:</p>
     <div style="background: #FDF3E7; border-radius: 8px; padding: 16px; margin: 12px 0;">
-      ${meals.length > 0 ? meals.map((m) => '<p style="margin: 4px 0;">🍽️ <strong>' + m.slot + ":</strong> " + m.name + "</p>").join("") : '<p style="color: #999;">No meals planned for today.</p>'}
+      ${
+        meals.length > 0
+          ? meals
+              .map(
+                (m) =>
+                  '<p style="margin: 6px 0;">🍽️ <strong style="text-transform: capitalize;">' +
+                  escapeHtml(m.slot) + ":</strong> " + escapeHtml(m.name) +
+                  (m.restaurant ? ' <span style="color: #5F6368;">· ' + escapeHtml(m.restaurant) + "</span>" : "") +
+                  ' <span style="color: #9CA3AF;">(' + m.calories + " kcal · ৳" + m.price + ")</span></p>"
+              )
+              .join("")
+          : '<p style="color: #9CA3AF;">No meals planned for today.</p>'
+      }
     </div>
+    ${
+      meals.length > 0
+        ? '<p style="font-weight: 600;">Total: ' + (totals.calories || 0) + " kcal · ৳" + (totals.cost || 0) + "</p>"
+        : ""
+    }
     <p>Have a healthy day!</p>
+    <p style="font-size: 12px; color: #9CA3AF;">You can turn these reminders off in the Meal Planner.</p>
   `),
 });
