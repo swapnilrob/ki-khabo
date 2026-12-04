@@ -1,0 +1,22 @@
+.kk-photo-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kk-space-2);
+  margin-top: var(--kk-space-2);
+}
+
+.kk-photo-strip__item {
+  width: 96px;
+  height: 96px;
+  border-radius: var(--kk-radius-sm);
+  overflow: hidden;
+  background: var(--kk-bg);
+  border: 1px solid var(--kk-border-light);
+}
+
+.kk-photo-strip__item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}

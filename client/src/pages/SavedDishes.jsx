@@ -4,6 +4,7 @@ import { getMySavedDishes, getMyCollections, unsaveDish, apiError } from "../api
 import AppLayout from "../components/AppLayout";
 import { Card, CategoryTabs } from "../components/ui";
 import "./SavedDishes.css";
+import { mediaUrl } from "../utils/media";
 
 const ALL = "All";
 
@@ -90,7 +91,7 @@ export default function SavedDishes() {
           {dishes.map((s) => (
             <Card key={s.id} compact className="kk-saved__item">
               {s.dish.imageUrl ? (
-                <img src={s.dish.imageUrl} alt={s.dish.name} className="kk-saved__img" loading="lazy" />
+                <img src={mediaUrl(s.dish.imageUrl)} alt={s.dish.name} className="kk-saved__img" loading="lazy" />
               ) : (
                 <div className="kk-saved__img kk-saved__img--placeholder">🍽️</div>
               )}

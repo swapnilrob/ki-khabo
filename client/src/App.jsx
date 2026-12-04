@@ -5,6 +5,9 @@ import OwnerReviews from "./pages/OwnerReviews";
 
 import Home from "./pages/Home";
 import Login from "./pages/Login";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
+import AccountSettings from "./pages/AccountSettings";
 import RegisterUser from "./pages/RegisterUser";
 import RegisterOwner from "./pages/RegisterOwner";
 import UserDashboard from "./pages/UserDashboard";
@@ -49,6 +52,16 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password/:token" element={<ResetPassword />} />
+      <Route
+        path="/account"
+        element={
+          <ProtectedRoute allow={["user", "owner", "admin"]}>
+            <AccountSettings />
+          </ProtectedRoute>
+        }
+      />
       <Route path="/register" element={<RegisterUser />} />
       <Route path="/register-owner" element={<RegisterOwner />} />
       <Route path="/dashboard" element={<DashboardRedirect />} />

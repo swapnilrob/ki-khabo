@@ -108,3 +108,13 @@ export const getFeed = (before) =>
 
 // Shared helper for error messages from the API
 export const apiError = (err, fallback) => err?.response?.data?.message || fallback;
+
+// ── Posts (text and/or picture) ──
+export const createPost = (payload) =>
+  api.post("/posts", payload).then((r) => r.data);
+
+export const deletePost = (id) =>
+  api.delete(`/posts/${id}`).then((r) => r.data);
+
+export const getUserPosts = (userId) =>
+  api.get(`/posts/user/${userId}`).then((r) => r.data);

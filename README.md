@@ -95,6 +95,12 @@ Ki Khabo is a comprehensive food discovery and ordering platform built for the D
 - **Installable app (PWA)** — manifest, icons and a service worker; "Install app" appears in the navbar on supported browsers (Share → Add to Home Screen on iPhone).
 - **Admin activity charts** — daily orders, revenue and new sign-ups for the last 7 / 30 / 90 days (Bangladesh days).
 
+### Accounts & pictures
+- **Forgot password** — "Forgot password?" on the login page emails a one-time link (valid 30 minutes). Only a hash of the token is stored.
+- **Profile & Settings** — profile picture, change password (signs out other devices) and delete account (food-seekers; completed orders stay with the restaurant, pending ones are cancelled). Owners and admins use **Account settings** (`/account`, from the navbar picture).
+- **Pictures everywhere** — restaurant featured picture (owner dashboard), dish pictures (menu editor), up to 3 photos per review, and text/picture posts on the Community feed with likes and comments.
+- Pictures are shrunk in the browser and stored in MongoDB (`images` collection), so they survive Render restarts and need no extra account.
+
 ---
 
 ## Project Structure
@@ -245,6 +251,22 @@ Open `http://localhost:5173` in your browser.
 | `PATCH` | `/users/:id/toggle-active` | Deactivate / reactivate a user account |
 | `GET` | `/settings` | Read platform settings (pricing, reward rates) |
 | `PUT` | `/settings` | Update platform settings |
+
+### Pictures, posts & account
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/api/images` | Logged in | `{ dataUrl, kind }` → `{ url }` (JPEG/PNG/WebP, max 1.5 MB; kind = avatar, restaurant, dish, review, post) |
+| `GET` | `/api/images/:id` | Public | The picture (cached for a year) |
+| `PUT` | `/api/restaurants/my-restaurant/cover` | Owner | `{ coverImage }` — set or remove ("") the featured picture |
+| `POST` | `/api/posts` | User | `{ text, imageUrl }` — share a post |
+| `DELETE` | `/api/posts/:id` | User | Delete your post |
+| `GET` | `/api/posts/user/:userId` | Public | A user's posts |
+| `POST` | `/api/auth/forgot-password` | Public | `{ email }` — emails a reset link |
+| `POST` | `/api/auth/reset-password/:token` | Public | `{ password }` — sets it and logs in |
+| `DELETE` | `/api/auth/me` | User | `{ password }` — delete your account |
+
+`PUT /api/auth/me` also accepts `avatarUrl`, and returns a new `token` when the password changes. Reviews accept `photos` (up to 3); likes and comments work on `post` too.
 
 ### Chat to order — `/api/order-chat`
 

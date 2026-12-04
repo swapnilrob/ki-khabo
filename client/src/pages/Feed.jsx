@@ -7,9 +7,13 @@ import Avatar from "../components/social/Avatar";
 import FollowButton from "../components/social/FollowButton";
 import ReviewPost from "../components/social/ReviewPost";
 import SocialBar from "../components/social/SocialBar";
+import PostCard from "../components/social/PostCard";
+import PostComposer from "../components/social/PostComposer";
+import { mediaUrl } from "../utils/media";
 import "./Feed.css";
 
 const BADGES = {
+  post: { label: "Post", variant: "neutral" },
   review: { label: "Review", variant: "default" },
   saved_dish: { label: "Saved", variant: "success" },
   food_list: { label: "List", variant: "info" },
@@ -23,7 +27,7 @@ const when = (d) =>
 function PersonRow({ person, onFollowChange }) {
   return (
     <div className="kk-person">
-      <Avatar name={person.name} userId={person.id} size="sm" />
+      <Avatar name={person.name} src={person.avatarUrl} userId={person.id} size="sm" />
       <div className="kk-person__info">
         <Link to={`/users/${person.id}`} className="kk-person__name">{person.name}</Link>
         {person.location && <span className="kk-person__meta">{person.location}</span>}
@@ -37,7 +41,7 @@ function PersonRow({ person, onFollowChange }) {
   );
 }
 
-function FeedItem({ item }) {
+function FeedItem({ item, onDeleted }) {
   const badge = BADGES[item.activityType];
   const isRestaurant = item.activityType === "new_dish";
 
@@ -49,7 +53,7 @@ function FeedItem({ item }) {
             🍽️
           </Link>
         ) : (
-          <Avatar name={item.user.name} userId={item.user.id} />
+          <Avatar name={item.user.name} src={item.user.avatarUrl} userId={item.user.id} />
         )}
         <div className="kk-feed__meta">
           {isRestaurant ? (
@@ -61,6 +65,8 @@ function FeedItem({ item }) {
         </div>
         <Badge variant={badge.variant}>{badge.label}</Badge>
       </div>
+
+      {item.activityType === "post" && <PostCard post={item} onDeleted={onDeleted} />}
 
       {item.activityType === "review" && <ReviewPost review={item} />}
 
@@ -98,6 +104,9 @@ function FeedItem({ item }) {
 
       {item.activityType === "new_dish" && (
         <div className="kk-feed__body">
+          {item.dish.imageUrl && (
+            <img className="kk-feed__dish-img" src={mediaUrl(item.dish.imageUrl)} alt={item.dish.name} loading="lazy" />
+          )}
           <p className="kk-feed__text">
             Added <strong>{item.dish.name}</strong> to the menu
             <span className="kk-feed__price"> · ৳{item.dish.price}</span>
@@ -223,7 +232,9 @@ export default function Feed() {
   return (
     <AppLayout sidebar={sidebar}>
       <h2 className="kk-page-title">Community Feed</h2>
-      <p className="kk-page-subtitle">Reviews, saves and lists from people you follow — plus new dishes from restaurants you follow</p>
+      <p className="kk-page-subtitle">Posts, reviews, saves and lists from people you follow — plus new dishes from restaurants you follow</p>
+
+      <PostComposer onPosted={(post) => setFeed((prev) => [post, ...prev])} />
 
       {error && <div className="kk-error">{error}</div>}
 
@@ -245,7 +256,13 @@ export default function Feed() {
         </Card>
       ) : (
         <div className="kk-feed__list">
-          {feed.map((item) => <FeedItem key={`${item.activityType}-${item.id}`} item={item} />)}
+          {feed.map((item) => (
+            <FeedItem
+              key={`${item.activityType}-${item.id}`}
+              item={item}
+              onDeleted={(id) => setFeed((prev) => prev.filter((x) => !(x.activityType === "post" && x.id === id)))}
+            />
+          ))}
 
           {cursor && (
             <button className="kk-btn kk-btn--outline kk-feed__more" onClick={loadMore} disabled={loadingMore}>

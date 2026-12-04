@@ -46,6 +46,26 @@ export const AuthProvider = ({ children }) => {
     return saveSession(data);
   };
 
+  // Forgot-password link → new password → logged straight in
+  const resetPassword = async (token, password) => {
+    const { data } = await api.post(`/auth/reset-password/${token}`, { password });
+    return saveSession(data);
+  };
+
+  // Changing the password signs out other sessions; this one gets a new token
+  const changePassword = async (currentPassword, password) => {
+    const { data } = await api.put("/auth/me", { currentPassword, password });
+    localStorage.setItem("kk_token", data.token);
+    disconnectSocket(); // the live connection logs back in with the new token
+    setUser(data.user);
+    return data.user;
+  };
+
+  const deleteAccount = async (password) => {
+    await api.delete("/auth/me", { data: { password } });
+    logout();
+  };
+
   const logout = () => {
     localStorage.removeItem("kk_token");
     disconnectSocket(); // stop live updates for the old account
@@ -68,6 +88,9 @@ export const AuthProvider = ({ children }) => {
         registerOwner,
         logout,
         updateUser,
+        resetPassword,
+        changePassword,
+        deleteAccount,
       }}
     >
       {children}

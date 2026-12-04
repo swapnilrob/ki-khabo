@@ -5,6 +5,7 @@ import {
   getUserFoodLists,
   getFollowers,
   getFollowing,
+  getUserPosts,
   apiError,
 } from "../api/community";
 import { useAuth } from "../context/AuthContext";
@@ -14,9 +15,10 @@ import Avatar from "../components/social/Avatar";
 import FollowButton from "../components/social/FollowButton";
 import ReviewPost from "../components/social/ReviewPost";
 import FoodListCard from "../components/social/FoodListCard";
+import PostCard from "../components/social/PostCard";
 import "./UserProfile.css";
 
-const TABS = ["Reviews", "Lists", "Followers", "Following"];
+const TABS = ["Posts", "Reviews", "Lists", "Followers", "Following"];
 
 function PeopleList({ people, viewerIsUser, emptyText }) {
   if (people.length === 0) return <Card className="kk-profile__empty">{emptyText}</Card>;
@@ -24,7 +26,7 @@ function PeopleList({ people, viewerIsUser, emptyText }) {
     <Card>
       {people.map((p) => (
         <div key={p.id} className="kk-person">
-          <Avatar name={p.name} userId={p.id} size="sm" />
+          <Avatar name={p.name} src={p.avatarUrl} userId={p.id} size="sm" />
           <div className="kk-person__info">
             <Link to={`/users/${p.id}`} className="kk-person__name">{p.name}</Link>
             {p.location && <span className="kk-person__meta">{p.location}</span>}
@@ -43,6 +45,7 @@ export default function UserProfile() {
   const [error, setError] = useState("");
   const [tab, setTab] = useState(TABS[0]);
   const [lists, setLists] = useState(null);
+  const [posts, setPosts] = useState(null);
   const [people, setPeople] = useState({ Followers: null, Following: null });
 
   useEffect(() => {
@@ -55,6 +58,10 @@ export default function UserProfile() {
         setTab(TABS[0]);
         setLists(null);
         setPeople({ Followers: null, Following: null });
+        setPosts(null);
+        getUserPosts(id)
+          .then((p) => alive && setPosts(p.posts))
+          .catch(() => alive && setPosts([]));
       })
       .catch((err) => alive && setError(apiError(err, "Could not load profile")));
     return () => { alive = false; };
@@ -103,7 +110,7 @@ export default function UserProfile() {
   return (
     <AppLayout>
       <Card className="kk-profile__header">
-        <Avatar name={profile.name} size="lg" />
+        <Avatar name={profile.name} src={profile.avatarUrl} size="lg" />
         <div className="kk-profile__info">
           <h2 className="kk-page-title">{profile.name}</h2>
           <p className="kk-page-subtitle">
@@ -115,6 +122,7 @@ export default function UserProfile() {
             <span><strong>{profile.following}</strong> following</span>
             <span><strong>{profile.reviewCount}</strong> reviews</span>
             <span><strong>{profile.listCount}</strong> lists</span>
+            <span><strong>{profile.postCount ?? 0}</strong> posts</span>
           </div>
         </div>
         <div className="kk-profile__actions">
@@ -129,6 +137,24 @@ export default function UserProfile() {
       </Card>
 
       <CategoryTabs items={TABS} active={tab} onChange={openTab} className="kk-profile__tabs" />
+
+      {tab === "Posts" &&
+        (posts === null ? (
+          <p className="kk-profile__loading">Loading posts…</p>
+        ) : posts.length === 0 ? (
+          <Card className="kk-profile__empty">{profile.isMe ? "You haven't posted yet — share something on the Community feed." : "No posts yet."}</Card>
+        ) : (
+          <div className="kk-profile__stack">
+            {posts.map((p) => (
+              <Card key={p.id} className="kk-profile__review">
+                <span className="kk-person__meta">
+                  {new Date(p.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                </span>
+                <PostCard post={p} onDeleted={(pid) => setPosts((prev) => prev.filter((x) => x.id !== pid))} />
+              </Card>
+            ))}
+          </div>
+        ))}
 
       {tab === "Reviews" &&
         (reviews.length === 0 ? (

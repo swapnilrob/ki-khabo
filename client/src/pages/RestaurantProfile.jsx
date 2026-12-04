@@ -14,6 +14,7 @@ import RestaurantFollowButton from "../components/social/RestaurantFollowButton"
 import ForYouStrip from "../components/ForYouStrip";
 import "../styles/menu.css"; // dish-card / tag / nutrition classes used by DishCard
 import "./RestaurantProfile.css";
+import RestaurantCover from "../components/RestaurantCover";
 
 const ALL_TAB = "All";
 const label = (cat) => cat.charAt(0).toUpperCase() + cat.slice(1);
@@ -133,7 +134,7 @@ export default function RestaurantProfile() {
     setSavedByDish((prev) => ({ ...prev, [dishId]: entries }));
 
   const handleNewReview = (newReview) => {
-    const enriched = { ...newReview, user: { name: user.name } };
+    const enriched = { ...newReview, user: { id: user.id, name: user.name, avatarUrl: user.avatarUrl } };
     setReviews((prev) => [enriched, ...prev]);
     setReviewMeta((prev) => ({
       count: prev.count + 1,
@@ -229,6 +230,7 @@ export default function RestaurantProfile() {
       <Link to="/restaurants" className="kk-btn kk-btn--ghost kk-btn--sm kk-rp__back">← All restaurants</Link>
 
       {/* ── Header ── */}
+      {restaurant.coverImage && <RestaurantCover src={restaurant.coverImage} name={restaurant.businessName} variant="banner" />}
       <Card className="kk-rp__header">
         <div className="kk-rp__title-row">
           <h2 className="kk-page-title">{restaurant.businessName}</h2>

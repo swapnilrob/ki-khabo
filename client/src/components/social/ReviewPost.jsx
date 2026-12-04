@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { StarRating } from "../ui";
 import SocialBar from "./SocialBar";
+import PhotoStrip from "../PhotoStrip";
 import "./Social.css";
 
 /**
@@ -19,6 +20,7 @@ export default function ReviewPost({ review }) {
       </div>
 
       {review.comment && <p className="kk-review-post__comment">{review.comment}</p>}
+      <PhotoStrip photos={review.photos} alt="Review photo" />
 
       {review.ownerResponse && (
         <div className="kk-review-post__reply">

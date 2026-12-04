@@ -4,6 +4,7 @@ import { fetchRestaurants } from "../api/dishes";
 import AppLayout from "../components/AppLayout";
 import { Card, Badge, StarRating } from "../components/ui";
 import "./RestaurantList.css";
+import RestaurantCover from "../components/RestaurantCover";
 
 export default function RestaurantList() {
   const [restaurants, setRestaurants] = useState([]);
@@ -34,6 +35,7 @@ export default function RestaurantList() {
         {restaurants.map((r) => (
           <Link key={r._id} to={`/restaurant/${r._id}`} className="kk-restaurant-list__link">
             <Card hover className="kk-restaurant-card">
+              <RestaurantCover src={r.coverImage} name={r.businessName} />
               <div className="kk-restaurant-card__head">
                 <h3 className="kk-restaurant-card__name">{r.businessName}</h3>
                 <span className="kk-restaurant-card__price">{r.priceRange}</span>

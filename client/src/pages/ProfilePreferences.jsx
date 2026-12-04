@@ -4,6 +4,7 @@ import AppLayout from "../components/AppLayout";
 import { Card } from "../components/ui";
 import { updateProfile } from "../api/auth";
 import { DIETARY_PREFERENCES, ALLERGENS } from "../constants/dietaryOptions";
+import { ProfilePhotoCard, ChangePasswordCard, DeleteAccountCard } from "../components/AccountSections";
 
 export default function ProfilePreferences() {
   const { user, updateUser } = useAuth();
@@ -40,7 +41,7 @@ export default function ProfilePreferences() {
 
   return (
     <AppLayout>
-      <h2 className="kk-page-title">Profile & Preferences</h2>
+      <h2 className="kk-page-title">Profile & Settings</h2>
       <p className="kk-page-subtitle">
         Your dietary settings power the allergy filter — unsafe menu items are hidden automatically across the platform.
       </p>
@@ -55,6 +56,8 @@ export default function ProfilePreferences() {
           ✓ Profile saved successfully
         </div>
       )}
+
+      <ProfilePhotoCard />
 
       <Card style={{ padding: 24, marginBottom: 24 }}>
         <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 16 }}>Personal Information</h3>
@@ -134,6 +137,10 @@ export default function ProfilePreferences() {
       >
         {saving ? "Saving…" : "Save changes"}
       </button>
+
+      <h2 className="kk-section-title kk-pp__account-title">Account &amp; security</h2>
+      <ChangePasswordCard />
+      <DeleteAccountCard />
     </AppLayout>
   );
 }

@@ -20,10 +20,14 @@ export const protect = asyncHandler(async (req, res, next) => {
     throw new Error("Not authorized — token invalid or expired");
   }
 
-  const user = await User.findById(decoded.id);
+  const user = await User.findById(decoded.id).select("+passwordChangedAt");
   if (!user) {
     res.status(401);
     throw new Error("User no longer exists");
+  }
+  if (user.tokenIssuedBeforePasswordChange(decoded.iat)) {
+    res.status(401);
+    throw new Error("Your password was changed — please log in again");
   }
   if (!user.isActive) {
     res.status(403);
@@ -40,8 +44,8 @@ export const optionalAuth = asyncHandler(async (req, res, next) => {
   const token = header.split(" ")[1];
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id);
-    if (user && user.isActive) req.user = user;
+    const user = await User.findById(decoded.id).select("+passwordChangedAt");
+    if (user && user.isActive && !user.tokenIssuedBeforePasswordChange(decoded.iat)) req.user = user;
   } catch {
     // invalid/expired token on a public route — fall through as a guest
   }

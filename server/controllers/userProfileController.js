@@ -3,6 +3,7 @@ import User from "../models/User.js";
 import Follow from "../models/Follow.js";
 import Review from "../models/Review.js";
 import FoodList from "../models/FoodList.js";
+import Post from "../models/Post.js";
 import { getEngagement, EMPTY_ENGAGEMENT } from "../utils/socialEngagement.js";
 import { assertValidId } from "../utils/validate.js";
 
@@ -15,7 +16,7 @@ export const getUserProfile = asyncHandler(async (req, res) => {
   assertValidId(userId, res, "user id");
 
   const user = await User.findOne({ _id: userId, role: "user", isActive: true }).select(
-    "name location createdAt"
+    "name location avatarUrl createdAt"
   );
   if (!user) {
     res.status(404);
@@ -24,10 +25,11 @@ export const getUserProfile = asyncHandler(async (req, res) => {
 
   const isMe = !!req.user && req.user._id.equals(user._id);
 
-  const [counts, reviewCount, listCount, edge, reviews] = await Promise.all([
+  const [counts, reviewCount, listCount, postCount, edge, reviews] = await Promise.all([
     Follow.getCounts(user._id),
     Review.countDocuments({ user: user._id }),
     FoodList.countDocuments(isMe ? { owner: user._id } : { owner: user._id, isPublic: true }),
+    Post.countDocuments({ user: user._id }),
     req.user && !isMe ? Follow.exists({ follower: req.user._id, following: user._id }) : null,
     Review.find({ user: user._id })
       .sort({ createdAt: -1 })
@@ -44,11 +46,13 @@ export const getUserProfile = asyncHandler(async (req, res) => {
       id: user._id,
       name: user.name,
       location: user.location,
+      avatarUrl: user.avatarUrl || "",
       memberSince: user.createdAt,
       followers: counts.followers,
       following: counts.following,
       reviewCount,
       listCount,
+      postCount,
       isMe,
       isFollowing: !!edge,
     },
@@ -61,6 +65,7 @@ export const getUserProfile = asyncHandler(async (req, res) => {
         dish: r.dish ? { id: r.dish._id, name: r.dish.name, imageUrl: r.dish.imageUrl } : null,
         rating: r.rating,
         comment: r.comment,
+        photos: r.photos || [],
         ownerResponse: r.ownerResponse?.text || null,
         ...(eng.get(String(r._id)) || EMPTY_ENGAGEMENT),
         createdAt: r.createdAt,

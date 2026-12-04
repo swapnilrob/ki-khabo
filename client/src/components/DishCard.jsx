@@ -8,6 +8,7 @@ import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
 import SaveDishButton from "./social/SaveDishButton";
 import DietaryNote from "./DietaryNote";
+import { mediaUrl } from "../utils/media";
 import "../styles/nutrition.css";
 
 const NUTRIENTS = [
@@ -56,7 +57,7 @@ export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart,
   const handleNewReview = (newReview) => {
     const enriched = {
       ...newReview,
-      user: { name: user.name },
+      user: { id: user.id, name: user.name, avatarUrl: user.avatarUrl },
     };
     setReviews((prev) => [enriched, ...prev]);
     setReviewMeta((prev) => ({
@@ -81,6 +82,7 @@ export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart,
 
   return (
     <div className="dish-card">
+      {dish.imageUrl && <img className="kk-dish-photo" src={mediaUrl(dish.imageUrl)} alt={dish.name} loading="lazy" />}
       <div className="dish-top">
         <span className="dish-name">{dish.name}</span>
         <span className="dish-price">৳{dish.price}</span>

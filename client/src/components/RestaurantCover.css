@@ -1,0 +1,42 @@
+.kk-rcover {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--kk-orange-light), var(--kk-orange-pale));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kk-rcover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.kk-rcover__placeholder {
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--kk-orange);
+  opacity: 0.55;
+}
+
+/* Top of a card: bleeds to the card's edges (cards use --kk-space-5 padding) */
+.kk-rcover--card {
+  aspect-ratio: 16 / 7;
+  margin: calc(-1 * var(--kk-space-5)) calc(-1 * var(--kk-space-5)) 0;
+  border-radius: var(--kk-radius) var(--kk-radius) 0 0;
+}
+
+.kk-rcover--banner {
+  aspect-ratio: 16 / 5;
+  border-radius: var(--kk-radius);
+  margin-bottom: var(--kk-space-4);
+  box-shadow: var(--kk-shadow);
+}
+
+@media (max-width: 768px) {
+  .kk-rcover--banner {
+    aspect-ratio: 16 / 7;
+  }
+}

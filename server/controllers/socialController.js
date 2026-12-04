@@ -3,6 +3,7 @@ import Like, { SOCIAL_TARGETS } from "../models/Like.js";
 import Comment from "../models/Comment.js";
 import Review from "../models/Review.js";
 import FoodList from "../models/FoodList.js";
+import Post from "../models/Post.js";
 import notify from "../utils/notify.js";
 import { assertValidId, cleanString } from "../utils/validate.js";
 
@@ -26,6 +27,15 @@ const loadTarget = async (req, res) => {
     return { targetType, targetId, ownerId: review.user, link: `/users/${review.user}`, label: "review" };
   }
 
+  if (targetType === "post") {
+    const post = await Post.findById(targetId).select("user");
+    if (!post) {
+      res.status(404);
+      throw new Error("Post not found");
+    }
+    return { targetType, targetId, ownerId: post.user, link: `/users/${post.user}`, label: "post" };
+  }
+
   const list = await FoodList.findById(targetId).select("owner isPublic title");
   const isOwner = req.user && list?.owner.equals(req.user._id);
   if (!list || (!list.isPublic && !isOwner)) {
@@ -43,7 +53,7 @@ const loadTarget = async (req, res) => {
 
 const likeCount = (t) => Like.countDocuments({ targetType: t.targetType, target: t.targetId });
 
-// @desc   Like a review or public food list
+// @desc   Like a review, post or public food list
 // @route  POST /api/social/:targetType/:targetId/like
 // @access Private (user)
 export const likeTarget = asyncHandler(async (req, res) => {
@@ -80,13 +90,13 @@ export const unlikeTarget = asyncHandler(async (req, res) => {
 const publicComment = (c, viewer, targetOwnerId) => ({
   id: c._id,
   text: c.text,
-  user: { id: c.user._id, name: c.user.name },
+  user: { id: c.user._id, name: c.user.name, avatarUrl: c.user.avatarUrl || "" },
   createdAt: c.createdAt,
   // The author, or the owner of the review/list, may delete a comment
   canDelete: !!viewer && (c.user._id.equals(viewer._id) || targetOwnerId.equals(viewer._id)),
 });
 
-// @desc   Comments on a review or public food list (oldest first)
+// @desc   Comments on a review, post or public food list (oldest first)
 // @route  GET /api/social/:targetType/:targetId/comments
 // @access Public (optionalAuth adds canDelete)
 export const getComments = asyncHandler(async (req, res) => {
@@ -95,13 +105,13 @@ export const getComments = asyncHandler(async (req, res) => {
   const comments = await Comment.find({ targetType: t.targetType, target: t.targetId })
     .sort({ createdAt: 1 })
     .limit(200)
-    .populate({ path: "user", select: "name isActive", match: { isActive: true } });
+    .populate({ path: "user", select: "name avatarUrl isActive", match: { isActive: true } });
 
   const visible = comments.filter((c) => c.user).map((c) => publicComment(c, req.user, t.ownerId));
   res.json({ success: true, count: visible.length, comments: visible });
 });
 
-// @desc   Comment on a review or public food list
+// @desc   Comment on a review, post or public food list
 // @route  POST /api/social/:targetType/:targetId/comments
 // @access Private (user)
 export const addComment = asyncHandler(async (req, res) => {
@@ -118,7 +128,7 @@ export const addComment = asyncHandler(async (req, res) => {
     target: t.targetId,
     text,
   });
-  await comment.populate("user", "name");
+  await comment.populate("user", "name avatarUrl");
 
   if (!t.ownerId.equals(req.user._id)) {
     notify({
@@ -146,8 +156,8 @@ export const deleteComment = asyncHandler(async (req, res) => {
 
   let allowed = comment.user.equals(req.user._id);
   if (!allowed) {
-    const Model = comment.targetType === "review" ? Review : FoodList;
-    const ownerField = comment.targetType === "review" ? "user" : "owner";
+    const Model = { review: Review, post: Post, food_list: FoodList }[comment.targetType];
+    const ownerField = comment.targetType === "food_list" ? "owner" : "user";
     const target = await Model.findById(comment.target).select(ownerField);
     allowed = !!target && target[ownerField].equals(req.user._id);
   }

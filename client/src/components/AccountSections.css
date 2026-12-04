@@ -1,0 +1,67 @@
+.kk-account-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kk-space-3);
+  margin-bottom: var(--kk-space-5);
+}
+
+.kk-account-card .kk-section-title {
+  margin: 0;
+}
+
+.kk-account-card .kk-input-group {
+  margin-bottom: 0;
+}
+
+.kk-account-card__hint {
+  font-size: 13px;
+  color: var(--kk-text-secondary);
+  line-height: 1.5;
+}
+
+.kk-account-card__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--kk-space-3);
+}
+
+.kk-account-card .kk-btn {
+  align-self: flex-start;
+}
+
+.kk-account-card__ok {
+  background: var(--kk-green-light);
+  color: var(--kk-green);
+  border-radius: var(--kk-radius-sm);
+  padding: var(--kk-space-2) var(--kk-space-3);
+  font-size: 13px;
+}
+
+.kk-account-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kk-space-2);
+}
+
+.kk-account-card--danger {
+  border-color: var(--kk-red-light);
+}
+
+.kk-account-card--danger .kk-section-title {
+  color: var(--kk-red);
+}
+
+.kk-account-card__danger-btn {
+  border-color: var(--kk-red);
+  color: var(--kk-red);
+}
+
+.kk-account-card .kk-image-upload__empty {
+  font-size: 36px;
+  font-weight: 700;
+  color: var(--kk-orange);
+}
+
+.kk-pp__account-title {
+  margin-top: var(--kk-space-2);
+}

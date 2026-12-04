@@ -176,3 +176,34 @@
     gap: 0;
   }
 }
+
+/* ── Dish pictures ── */
+.kk-owner-dish__img {
+  display: block;
+  width: calc(100% + 2 * var(--kk-space-5));
+  margin: calc(-1 * var(--kk-space-5)) calc(-1 * var(--kk-space-5)) var(--kk-space-3);
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--kk-radius) var(--kk-radius) 0 0;
+}
+
+.kk-owner-dish__noimg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 16 / 6;
+  margin-bottom: var(--kk-space-3);
+  border: 1px dashed var(--kk-border);
+  border-radius: var(--kk-radius-sm);
+  background: var(--kk-bg);
+  color: var(--kk-text-muted);
+  font-family: var(--kk-font-body);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.kk-owner-dish__noimg:hover {
+  border-color: var(--kk-orange);
+  color: var(--kk-orange);
+}

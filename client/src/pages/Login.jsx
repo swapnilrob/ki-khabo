@@ -62,9 +62,11 @@ export default function Login() {
               placeholder="Enter your password"
               value={form.password}
               onChange={handleChange}
+              onKeyDown={(e) => e.key === "Enter" && handleSubmit(e)}
               required
             />
           </div>
+          <Link to="/forgot-password" className="kk-auth-forgot">Forgot password?</Link>
 
           <button
             className="kk-btn kk-btn--primary"

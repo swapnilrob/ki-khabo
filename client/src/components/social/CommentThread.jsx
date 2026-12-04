@@ -68,7 +68,7 @@ export default function CommentThread({ targetType, targetId, onCountChange }) {
 
       {comments.map((c) => (
         <div key={c.id} className="kk-comment">
-          <Avatar name={c.user.name} userId={c.user.id} size="sm" />
+          <Avatar name={c.user.name} src={c.user.avatarUrl} userId={c.user.id} size="sm" />
           <div className="kk-comment__bubble">
             <div className="kk-comment__head">
               <Link to={`/users/${c.user.id}`} className="kk-person__name">{c.user.name}</Link>

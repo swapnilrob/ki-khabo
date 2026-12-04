@@ -4,18 +4,20 @@ import Restaurant from "../models/Restaurant.js";
 import Order from "../models/Order.js";
 import { awardPoints, reversePoints } from "./rewardController.js";
 import { deleteSocialFor } from "../utils/socialEngagement.js";
+import { checkImageList, deleteImages } from "../utils/images.js";
 
 // Shape a review for the client (keeps responses consistent + hides nothing sensitive)
 const publicReview = (r) => ({
   id: r._id,
   user: r.user?._id
-    ? { id: r.user._id, name: r.user.name }
+    ? { id: r.user._id, name: r.user.name, avatarUrl: r.user.avatarUrl || "" }
     : r.user, // populated vs raw ObjectId
   restaurant: r.restaurant,
   targetType: r.targetType,
   dish: r.dish,
   rating: r.rating,
   comment: r.comment,
+  photos: r.photos || [],
   ownerResponse: r.ownerResponse,
   createdAt: r.createdAt,
   updatedAt: r.updatedAt,
@@ -56,6 +58,7 @@ export const checkEligibility = asyncHandler(async (req, res) => {
 // @access Private (user)
 export const createReview = asyncHandler(async (req, res) => {
   const { restaurant, targetType, dish, rating, comment } = req.body;
+  const photos = await checkImageList(req.body.photos, req.user._id, res, { max: 3, field: "photos" });
 
   // 1. Basic shape validation
   if (!restaurant || !targetType || rating == null) {
@@ -127,6 +130,7 @@ export const createReview = asyncHandler(async (req, res) => {
     dish: targetType === "dish" ? dish : null,
     rating,
     comment: comment || "",
+    photos,
   });
 
   // 5. Keep the stored averages fresh
@@ -161,7 +165,7 @@ export const createReview = asyncHandler(async (req, res) => {
 // @access Public
 export const getRestaurantReviews = asyncHandler(async (req, res) => {
   const reviews = await Review.find({ restaurant: req.params.restaurantId })
-    .populate("user", "name")
+    .populate("user", "name avatarUrl")
     .sort({ createdAt: -1 });
 
   res.json({
@@ -179,7 +183,7 @@ export const getDishReviews = asyncHandler(async (req, res) => {
     dish: req.params.dishId,
     targetType: "dish",
   })
-    .populate("user", "name")
+    .populate("user", "name avatarUrl")
     .sort({ createdAt: -1 });
 
   const rating = await Review.getDishRating(req.params.dishId);
@@ -225,8 +229,15 @@ export const updateReview = asyncHandler(async (req, res) => {
   const { rating, comment } = req.body;
   if (rating != null) review.rating = rating;
   if (comment != null) review.comment = comment;
+  let removedPhotos = [];
+  if (req.body.photos !== undefined) {
+    const photos = await checkImageList(req.body.photos, req.user._id, res, { max: 3, field: "photos" });
+    removedPhotos = review.photos.filter((p) => !photos.includes(p));
+    review.photos = photos;
+  }
 
   await review.save(); // runs schema validators (1–5, length)
+  await deleteImages(removedPhotos);
 
   if (review.targetType === "restaurant") {
     await Review.syncRestaurantRating(review.restaurant);
@@ -254,6 +265,7 @@ export const deleteReview = asyncHandler(async (req, res) => {
   const { restaurant, targetType, dish } = review;
   await review.deleteOne();
   await deleteSocialFor("review", review._id); // M2-4 likes & comments
+  await deleteImages(review.photos);
   // M3-7: take back the points this review earned (stops delete/re-post farming)
   await reversePoints(review.user, "review_written", "review_removed", review._id, "Review deleted");
 

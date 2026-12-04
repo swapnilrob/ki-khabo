@@ -9,6 +9,7 @@ const publicUser = (u) => ({
   id: u._id,
   name: u.name,
   location: u.location,
+  avatarUrl: u.avatarUrl || "",
 });
 
 // Only regular, active users take part in the social layer
@@ -90,7 +91,7 @@ const listEdges = async (req, res, { matchField, userField }) => {
   const edges = await Follow.find({ [matchField]: req.params.userId })
     .sort({ createdAt: -1 })
     .limit(200)
-    .populate({ path: userField, select: "name location isActive", match: { isActive: true } });
+    .populate({ path: userField, select: "name location avatarUrl isActive", match: { isActive: true } });
 
   const users = edges.map((e) => e[userField]).filter(Boolean);
   const mine = await followingSet(req.user?._id, users.map((u) => u._id));
@@ -146,7 +147,7 @@ export const searchUsers = asyncHandler(async (req, res) => {
     isActive: true,
     _id: { $ne: req.user._id }, // exclude yourself
   })
-    .select("name location")
+    .select("name location avatarUrl")
     .limit(10)
     .lean();
 
@@ -179,7 +180,7 @@ export const getSuggestions = asyncHandler(async (req, res) => {
     role: "user",
     isActive: true,
   })
-    .select("name location")
+    .select("name location avatarUrl")
     .lean();
   users.sort((a, b) => counts.get(b._id.toString()) - counts.get(a._id.toString()));
 
@@ -192,7 +193,7 @@ export const getSuggestions = asyncHandler(async (req, res) => {
     })
       .sort({ createdAt: -1 })
       .limit(5 - users.length)
-      .select("name location")
+      .select("name location avatarUrl")
       .lean();
     users = users.concat(extra);
   }

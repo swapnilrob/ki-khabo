@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { fetchMyMenu, createDish, updateDish, deleteDish } from "../api/dishes";
 import AppLayout from "../components/AppLayout";
 import { Card, Badge } from "../components/ui";
+import ImageUpload from "../components/ImageUpload";
+import { mediaUrl } from "../utils/media";
 import "./OwnerMenu.css";
 
 const CATEGORIES = ["appetizer", "main", "dessert", "beverage", "side", "combo"];
@@ -19,7 +21,7 @@ const NUTRIENTS = [
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const emptyForm = {
-  name: "", description: "", price: "", category: "main",
+  name: "", description: "", price: "", category: "main", imageUrl: "",
   dietaryTags: [], allergens: [],
   nutrition: { calories: "", protein: "", carbohydrates: "", fat: "", sugar: "", sodium: "", fiber: "" },
 };
@@ -69,6 +71,7 @@ export default function OwnerMenu() {
       description: d.description || "",
       price: d.price,
       category: d.category,
+      imageUrl: d.imageUrl || "",
       dietaryTags: d.dietaryTags || [],
       allergens: d.allergens || [],
       nutrition: NUTRIENTS.reduce(
@@ -165,6 +168,18 @@ export default function OwnerMenu() {
         </div>
 
         <div className="kk-input-group">
+          <label>Dish picture</label>
+          <ImageUpload
+            kind="dish"
+            shape="wide"
+            label="Picture"
+            emptyText="Add a photo — dishes with pictures get noticed"
+            value={form.imageUrl}
+            onChange={(url) => setForm((f) => ({ ...f, imageUrl: url }))}
+          />
+        </div>
+
+        <div className="kk-input-group">
           <label>Description</label>
           <textarea className="kk-input" name="description" rows={2} placeholder="Short description" value={form.description} onChange={change} />
         </div>
@@ -242,6 +257,11 @@ export default function OwnerMenu() {
       <div className="kk-owner-menu__list">
         {dishes.map((d) => (
           <Card key={d.id} className={`kk-owner-dish ${!d.isAvailable ? "kk-owner-dish--hidden" : ""}`}>
+            {d.imageUrl ? (
+              <img className="kk-owner-dish__img" src={mediaUrl(d.imageUrl)} alt={d.name} loading="lazy" />
+            ) : (
+              <button className="kk-owner-dish__noimg" onClick={() => startEdit(d)}>📷 Add a picture</button>
+            )}
             <div className="kk-owner-dish__top">
               <div>
                 <div className="kk-owner-dish__name">

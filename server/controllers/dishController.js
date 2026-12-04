@@ -6,6 +6,7 @@ import Review from "../models/Review.js";
 import Order from "../models/Order.js";
 import { describeDietaryFit } from "../utils/applyDietaryFilter.js";
 import { getRemainingCalories } from "../utils/dailyIntakeSummary.js";
+import { checkImageUrl, replaceImage, deleteImages } from "../utils/images.js";
 
 // Guard against invalid ObjectIds — without this Mongoose throws a CastError
 // that the shared error middleware turns into an ugly 500.
@@ -97,6 +98,7 @@ export const getRestaurantProfile = asyncHandler(async (req, res) => {
       cuisineTypes: restaurant.cuisineTypes,
       openingHours: restaurant.openingHours,
       priceRange: restaurant.priceRange,
+      coverImage: restaurant.coverImage || "",
       averageRating: restaurant.averageRating,
       totalReviews: restaurant.totalReviews,
     },
@@ -296,6 +298,8 @@ export const createDish = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error("Dish name and price are required");
   }
+  // An uploaded picture, or an https:// link to one
+  const picture = await checkImageUrl(imageUrl, req.user._id, res, { allowExternal: true, field: "dish picture" });
 
   const dish = await Dish.create({
     restaurant: restaurant._id,
@@ -303,7 +307,7 @@ export const createDish = asyncHandler(async (req, res) => {
     description: description || "",
     price,
     category: category || "main",
-    imageUrl: imageUrl || "",
+    imageUrl: picture,
     dietaryTags: dietaryTags || [],
     allergens: allergens || [],
     nutrition: nutrition || {},
@@ -336,11 +340,18 @@ export const updateDish = asyncHandler(async (req, res) => {
 
   const fields = [
     "name", "description", "price", "category",
-    "imageUrl", "dietaryTags", "allergens", "isAvailable",
+    "dietaryTags", "allergens", "isAvailable",
   ];
   fields.forEach((f) => {
     if (req.body[f] !== undefined) dish[f] = req.body[f];
   });
+
+  let oldPicture = null;
+  if (req.body.imageUrl !== undefined) {
+    const picture = await checkImageUrl(req.body.imageUrl, req.user._id, res, { allowExternal: true, field: "dish picture" });
+    if (picture !== dish.imageUrl) oldPicture = dish.imageUrl;
+    dish.imageUrl = picture;
+  }
 
   // Merge nutrition so a partial update doesn't wipe the other macros.
   // Only an actual change needs admin re-verification — the edit form sends
@@ -357,6 +368,7 @@ export const updateDish = asyncHandler(async (req, res) => {
   }
 
   await dish.save();
+  if (oldPicture) await replaceImage(oldPicture, dish.imageUrl);
   res.json({ success: true, dish: publicDish(dish) });
 });
 
@@ -380,5 +392,6 @@ export const deleteDish = asyncHandler(async (req, res) => {
   }
 
   await dish.deleteOne();
+  await deleteImages([dish.imageUrl]);
   res.json({ success: true, message: "Dish removed", id });
 }); 

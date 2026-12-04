@@ -10,7 +10,7 @@ import { protect, authorize, optionalAuth } from "../middleware/authMiddleware.j
 
 const router = express.Router();
 
-// :targetType is "review" or "food_list"
+// :targetType is "review", "post" or "food_list"
 router.delete("/comments/:commentId", protect, authorize("user"), deleteComment);
 
 router.post("/:targetType/:targetId/like", protect, authorize("user"), likeTarget);

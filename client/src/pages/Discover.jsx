@@ -3,6 +3,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { fetchDiscoverFilters, searchRestaurants } from "../api/discover";
 import RestaurantMap from "../components/RestaurantMap";
 import ChatOrderBox from "../components/ChatOrderBox";
+import RestaurantCover from "../components/RestaurantCover";
 import AppLayout from "../components/AppLayout";
 import { Card, Badge, StarRating, CategoryTabs } from "../components/ui";
 import "./Discover.css";
@@ -38,6 +39,7 @@ function RestaurantCard({ r, searchTerm, dishFilters }) {
   return (
     <Card hover className="kk-discover__card">
       <Link to={`/restaurant/${r._id}`} className="kk-discover__card-link">
+        <RestaurantCover src={r.coverImage} name={r.businessName} />
         <div className="kk-discover__card-head">
           <h3 className="kk-discover__name">{r.businessName}</h3>
           <span className="kk-discover__price">{r.priceRange}</span>

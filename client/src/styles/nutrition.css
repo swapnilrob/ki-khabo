@@ -176,3 +176,16 @@
   font-size: 13px;
   font-weight: 600;
 }
+
+/* Dish picture (uploaded by the owner) */
+.kk-dish-photo {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  max-height: 240px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--kk-radius-sm);
+  margin-bottom: var(--kk-space-3);
+  background: var(--kk-bg);
+}

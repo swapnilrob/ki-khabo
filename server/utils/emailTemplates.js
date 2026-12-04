@@ -112,3 +112,15 @@ export const mealPlanReminderEmail = (userName, dayName, planName, meals = [], t
     <p style="font-size: 12px; color: #9CA3AF;">You can turn these reminders off in the Meal Planner.</p>
   `),
 });
+
+export const passwordResetEmail = (userName, link, minutes) => ({
+  subject: "Reset your Ki Khabo password",
+  html: wrapper(`
+    <h2 style="color: #1A1A1A;">Hi ${escapeHtml(userName)},</h2>
+    <p>Someone (hopefully you) asked to reset the password for your Ki Khabo account.</p>
+    <p style="text-align: center; margin: 28px 0;">
+      <a href="${escapeHtml(link)}" style="background: #E8913A; color: #ffffff; padding: 12px 28px; border-radius: 999px; text-decoration: none; font-weight: 600;">Choose a new password</a>
+    </p>
+    <p style="color: #666; font-size: 13px;">The link works once and expires in ${minutes} minutes. If you didn't ask for this, ignore this email — your password stays the same.</p>
+  `),
+});

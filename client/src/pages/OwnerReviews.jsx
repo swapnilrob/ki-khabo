@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import AppLayout from "../components/AppLayout";
 import { Card } from "../components/ui";
 import StarRating from "../components/StarRating";
+import PhotoStrip from "../components/PhotoStrip";
 import { fetchRestaurantReviews, respondToReview } from "../api/reviews";
 import api from "../api/axios";
 
@@ -160,6 +161,7 @@ export default function OwnerReviews() {
             {r.comment}
           </p>
         )}
+        <PhotoStrip photos={r.photos} alt="Customer photo" />
 
         {/* Existing owner response */}
         {r.ownerResponse && (

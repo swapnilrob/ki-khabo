@@ -58,6 +58,13 @@ const reviewSchema = new mongoose.Schema(
       default: "",
     },
 
+    // Up to 3 photos ("/api/images/<id>"), uploaded by the reviewer
+    photos: {
+      type: [String],
+      default: [],
+      validate: { validator: (v) => v.length <= 3, message: "A review can have at most 3 photos" },
+    },
+
     ownerResponse: { type: ownerResponseSchema, default: null },
     flagged: { type: Boolean, default: false },
     flagReason: { type: String, default: "", trim: true, maxlength: 500 },

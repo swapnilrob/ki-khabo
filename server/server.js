@@ -30,6 +30,8 @@ import aiAssistantRoutes from "./routes/aiAssistantRoutes.js";
 import aiVisionRoutes from "./routes/aiVisionRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import orderChatRoutes from "./routes/orderChatRoutes.js";
+import imageRoutes from "./routes/imageRoutes.js";
+import postRoutes from "./routes/postRoutes.js";
 import { startReminderScheduler } from "./utils/mealPlanReminders.js";
 import { initRealtime } from "./utils/realtime.js";
 
@@ -78,6 +80,8 @@ app.use("/api/ai-assistant", aiAssistantRoutes);       // Mostahid (M3-1)
 app.use("/api/ai-vision", aiVisionRoutes);             // Mostahid (M3-2)
 app.use("/api/notifications", notificationRoutes);     // Swapnil (M3-5)
 app.use("/api/order-chat", orderChatRoutes);          // Chat-to-Order (search + nutrition + AI)
+app.use("/api/images", imageRoutes);                 // uploaded pictures (stored in MongoDB)
+app.use("/api/posts", postRoutes);                   // community posts (text + picture)
 // ───────────────────────────────────────────────────────────────────
 
 app.use(notFound);

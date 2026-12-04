@@ -5,13 +5,16 @@ import Review from "../models/Review.js";
 import SavedDish from "../models/SavedDish.js";
 import FoodList from "../models/FoodList.js";
 import Dish from "../models/Dish.js";
+import Post from "../models/Post.js";
+import { postItem } from "./postController.js";
 import { getEngagement, EMPTY_ENGAGEMENT } from "../utils/socialEngagement.js";
 
 const FEED_LIMIT = 30;
-const activeUser = { path: "user", select: "name isActive", match: { isActive: true } };
+const activeUser = { path: "user", select: "name avatarUrl isActive", match: { isActive: true } };
 
-// @desc   Personalized feed — reviews, saved dishes and food lists from
-//         followed users, plus new dishes from followed restaurants.
+// @desc   Personalized feed — posts (yours and followed users'), reviews,
+//         saved dishes and food lists from followed users, plus new dishes
+//         from followed restaurants.
 //         Cursor pagination: pass ?before=<nextCursor> to load older items.
 // @route  GET /api/feed
 // @access Private (user)
@@ -21,7 +24,11 @@ export const getFeed = asyncHandler(async (req, res) => {
     RestaurantFollow.find({ user: req.user._id }).distinct("restaurant"),
   ]);
 
-  if (followingIds.length === 0 && restaurantIds.length === 0) {
+  // Your own posts always show, even before you follow anyone
+  const postAuthors = [...followingIds, req.user._id];
+  const hasOwnPost = await Post.exists({ user: req.user._id });
+
+  if (followingIds.length === 0 && restaurantIds.length === 0 && !hasOwnPost) {
     return res.json({
       success: true,
       count: 0,
@@ -42,7 +49,8 @@ export const getFeed = asyncHandler(async (req, res) => {
 
   const newest = (q) => q.sort({ createdAt: -1 }).limit(FEED_LIMIT);
 
-  const [reviews, savedDishes, foodLists, newDishes] = await Promise.all([
+  const [posts, reviews, savedDishes, foodLists, newDishes] = await Promise.all([
+    newest(Post.find({ user: { $in: postAuthors }, ...time }).populate(activeUser)),
     followingIds.length
       ? newest(
           Review.find({ user: { $in: followingIds }, ...time })
@@ -69,7 +77,7 @@ export const getFeed = asyncHandler(async (req, res) => {
             isPublic: true,
             "items.0": { $exists: true },
             ...time,
-          }).populate({ path: "owner", select: "name isActive", match: { isActive: true } })
+          }).populate({ path: "owner", select: "name avatarUrl isActive", match: { isActive: true } })
         )
       : [],
     restaurantIds.length
@@ -83,24 +91,28 @@ export const getFeed = asyncHandler(async (req, res) => {
       : [],
   ]);
 
-  const [reviewEng, listEng] = await Promise.all([
+  const [postEng, reviewEng, listEng] = await Promise.all([
+    getEngagement("post", posts.map((p) => p._id), req.user._id),
     getEngagement("review", reviews.map((r) => r._id), req.user._id),
     getEngagement("food_list", foodLists.map((l) => l._id), req.user._id),
   ]);
 
   // Shape everything into one envelope, skipping items whose author,
   // dish or restaurant no longer exists.
+  const postItems = posts.filter((p) => p.user).map((p) => postItem(p, postEng.get(String(p._id))));
+
   const reviewItems = reviews
     .filter((r) => r.user && r.restaurant)
     .map((r) => ({
       activityType: "review",
       id: r._id,
-      user: { id: r.user._id, name: r.user.name },
+      user: { id: r.user._id, name: r.user.name, avatarUrl: r.user.avatarUrl || "" },
       targetType: r.targetType,
       restaurant: { id: r.restaurant._id, businessName: r.restaurant.businessName, city: r.restaurant.city },
       dish: r.dish ? { id: r.dish._id, name: r.dish.name, imageUrl: r.dish.imageUrl } : null,
       rating: r.rating,
       comment: r.comment,
+      photos: r.photos || [],
       ownerResponse: r.ownerResponse?.text || null,
       ...(reviewEng.get(String(r._id)) || EMPTY_ENGAGEMENT),
       createdAt: r.createdAt,
@@ -111,7 +123,7 @@ export const getFeed = asyncHandler(async (req, res) => {
     .map((s) => ({
       activityType: "saved_dish",
       id: s._id,
-      user: { id: s.user._id, name: s.user.name },
+      user: { id: s.user._id, name: s.user.name, avatarUrl: s.user.avatarUrl || "" },
       collectionName: s.collectionName,
       dish: {
         id: s.dish._id,
@@ -130,7 +142,7 @@ export const getFeed = asyncHandler(async (req, res) => {
     .map((fl) => ({
       activityType: "food_list",
       id: fl._id,
-      user: { id: fl.owner._id, name: fl.owner.name },
+      user: { id: fl.owner._id, name: fl.owner.name, avatarUrl: fl.owner.avatarUrl || "" },
       title: fl.title,
       description: fl.description,
       itemCount: fl.items?.length || 0,
@@ -157,12 +169,12 @@ export const getFeed = asyncHandler(async (req, res) => {
 
   // A source that filled its quota may have more items older than its last
   // one, so nothing older than that point can be shown on this page yet.
-  const fullSources = [reviews, savedDishes, foodLists, newDishes].filter((s) => s.length === FEED_LIMIT);
+  const fullSources = [posts, reviews, savedDishes, foodLists, newDishes].filter((s) => s.length === FEED_LIMIT);
   const boundary = fullSources.length
     ? Math.max(...fullSources.map((s) => new Date(s[s.length - 1].createdAt).getTime()))
     : null;
 
-  const merged = [...reviewItems, ...savedItems, ...listItems, ...dishItems]
+  const merged = [...postItems, ...reviewItems, ...savedItems, ...listItems, ...dishItems]
     .filter((item) => boundary == null || new Date(item.createdAt).getTime() >= boundary)
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const feed = merged.slice(0, FEED_LIMIT);
@@ -174,5 +186,11 @@ export const getFeed = asyncHandler(async (req, res) => {
       : new Date(boundary).toISOString();
   }
 
-  res.json({ success: true, count: feed.length, feed, nextCursor, followsAnyone: true });
+  res.json({
+    success: true,
+    count: feed.length,
+    feed,
+    nextCursor,
+    followsAnyone: followingIds.length > 0 || restaurantIds.length > 0,
+  });
 });

@@ -32,8 +32,10 @@ export const initRealtime = (httpServer) => {
       const token = socket.handshake.auth?.token;
       if (!token) return next(new Error("Not authorized"));
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      const user = await User.findById(decoded.id).select("role isActive");
-      if (!user || !user.isActive) return next(new Error("Not authorized"));
+      const user = await User.findById(decoded.id).select("role isActive +passwordChangedAt");
+      if (!user || !user.isActive || user.tokenIssuedBeforePasswordChange(decoded.iat)) {
+        return next(new Error("Not authorized"));
+      }
       socket.data.userId = String(user._id);
       socket.data.role = user.role;
       if (user.role === "owner") {
