@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import api from "../api/axios";
 import AppLayout from "../components/AppLayout";
 import { Card, Badge } from "../components/ui";
+import AdminCharts from "../components/AdminCharts";
 import "./AdminDashboard.css";
 
 const TABS = [
@@ -73,9 +74,12 @@ export default function AdminDashboard() {
     });
 
   useEffect(() => { loadStats(); }, []);
+  // Re-fetch a tab's data when the tab or its filter changes
+  /* eslint-disable react-hooks/exhaustive-deps */
   useEffect(() => { if (tab === "restaurants") loadRestaurants(); }, [tab, restStatus]);
   useEffect(() => { if (tab === "users") loadUsers(); }, [tab, userRole]);
   useEffect(() => { if (tab === "reviews") loadReviews(); }, [tab, onlyFlagged]);
+  /* eslint-enable react-hooks/exhaustive-deps */
   useEffect(() => { if (tab === "nutrition") loadDishes(); }, [tab]);
   useEffect(() => { if (tab === "settings") loadSettings(); }, [tab]);
 
@@ -160,6 +164,7 @@ export default function AdminDashboard() {
           <Card className="kk-stat-card"><span className="kk-stat-card__val">{stats.rejectedRestaurants}</span><span className="kk-stat-card__label">Rejected</span></Card>
         </div>
       )}
+      {tab === "overview" && <AdminCharts />}
 
       {/* ════════ RESTAURANTS ════════ */}
       {tab === "restaurants" && (

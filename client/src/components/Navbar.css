@@ -143,6 +143,16 @@
   transition: box-shadow 0.15s ease;
 }
 
+.kk-navbar__avatar {
+  overflow: hidden;
+}
+
+.kk-navbar__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .kk-navbar__avatar:hover {
   box-shadow: 0 0 0 2px var(--kk-orange);
 }

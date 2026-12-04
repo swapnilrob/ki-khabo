@@ -244,3 +244,16 @@
     grid-template-columns: 1fr;
   }
 }
+/* ── Live order tracking ── */
+.kk-order-card--live {
+  animation: kk-order-live 2.4s ease-out;
+}
+
+@keyframes kk-order-live {
+  0%   { border-color: var(--kk-orange); box-shadow: 0 0 0 4px var(--kk-orange-light); }
+  100% { border-color: var(--kk-border); box-shadow: var(--kk-shadow-sm); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kk-order-card--live { animation: none; border-color: var(--kk-orange); }
+}

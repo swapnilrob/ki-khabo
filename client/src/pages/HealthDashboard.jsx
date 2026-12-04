@@ -29,7 +29,9 @@ const MACRO_LABELS = [
   ["fiber", "Fiber", "g"],
 ];
 
-const todayStr = () => new Date().toISOString().slice(0, 10);
+// Today in Bangladesh time — matches the server's day boundaries.
+// (toISOString() is UTC, so before 6 AM it returned yesterday's date.)
+const todayStr = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
 const monthOf = (dateStr) => dateStr.slice(0, 7);
 
 const formatDateLabel = (dateStr) => {
@@ -54,14 +56,13 @@ export default function HealthDashboard() {
 
   // ── Load the selected day's summary, meals, and its trailing 7-day chart ──
   const loadDay = useCallback((date) => {
-    setLoading(true);
-    setError("");
     Promise.all([fetchDailySummary(date), fetchMealLogs(date), fetchWeeklySummary(date)])
       .then(([daily, mealLogs, weekly]) => {
         setSummary(daily);
         setLogs(mealLogs.logs || []);
         setWeek(weekly);
         setGoalInput(String(daily.goal));
+        setError("");
       })
       .catch((err) =>
         setError(err.response?.data?.message || "Could not load your health dashboard")
@@ -90,7 +91,11 @@ export default function HealthDashboard() {
     loadMonth(monthOf(selectedDate));
   }, [loadMonth]); // eslint-disable-line react-hooks/exhaustive-deps -- only re-run on explicit month navigation, not every date click
 
-  const handleSelectDate = (date) => setSelectedDate(date);
+  const handleSelectDate = (date) => {
+    if (date === selectedDate) return;
+    setLoading(true);
+    setSelectedDate(date);
+  };
   const handleMonthChange = (month) => loadMonth(month);
 
   const handleSaveGoal = async (e) => {

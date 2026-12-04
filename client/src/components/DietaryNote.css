@@ -1,0 +1,46 @@
+/* Dietary fit notes on dishes (M1-3) */
+.kk-diet-note__wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kk-space-2);
+  margin: var(--kk-space-2) 0;
+}
+
+.kk-diet-note__wrap--compact {
+  margin: var(--kk-space-1) 0 0;
+}
+
+.kk-diet-note {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: var(--kk-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.kk-diet-note--danger {
+  background: var(--kk-red-light);
+  color: var(--kk-red);
+}
+
+.kk-diet-note--warn {
+  background: var(--kk-orange-light);
+  color: var(--kk-orange-hover);
+}
+
+.kk-diet-note--ok {
+  margin: var(--kk-space-2) 0;
+  background: var(--kk-green-light);
+  color: var(--kk-green);
+}
+
+.kk-diet-note__link {
+  font-size: 12px;
+  color: var(--kk-text-muted);
+}
+
+.kk-diet-note__link:hover {
+  color: var(--kk-orange);
+}

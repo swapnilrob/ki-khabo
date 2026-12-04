@@ -1,17 +1,29 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import {
   fetchMyMealPlans, fetchMealPlan, createMealPlan, updateMealPlan, deleteMealPlan,
+  sendMealPlanReminder,
 } from "../api/mealPlanner";
 import { fetchRestaurants } from "../api/dishes";
 import api from "../api/axios";
 import "../styles/mealPlanner.css";
 import AppLayout from "../components/AppLayout";
-import { Card } from "../components/ui";
+import { Card, Badge } from "../components/ui";
+import DietaryNote from "../components/DietaryNote";
+import AiWeekGenerator from "../components/AiWeekGenerator";
 
 const DAYS = ["saturday", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday"];
 const SLOTS = ["breakfast", "lunch", "dinner", "snack"];
 const MACROS = [["calories", "kcal"], ["protein", "g"], ["carbohydrates", "g"], ["fat", "g"], ["cost", "৳"]];
+
+// The server sends each day back with extra display fields (totals, dish
+// names…). Strip them so we only ever save what the MealPlan schema stores.
+const cleanDays = (days) =>
+  days.map((d) => ({
+    dayOfWeek: d.dayOfWeek,
+    calorieTarget: d.calorieTarget || 0,
+    budgetTarget: d.budgetTarget || 0,
+    meals: (d.meals || []).map((m) => ({ dish: m.dish, mealSlot: m.mealSlot })),
+  }));
 
 export default function MealPlanner() {
   const [plans, setPlans] = useState([]);
@@ -28,17 +40,30 @@ export default function MealPlanner() {
   const [dayTargetForm, setDayTargetForm] = useState({ calorieTarget: "", budgetTarget: "" });
   const [restaurants, setRestaurants] = useState([]);
   const [selectedRestaurant, setSelectedRestaurant] = useState("");
-  const [dishes, setDishes] = useState([]);
+  // Menu of the restaurant picked in the dish picker, tagged with which
+  // restaurant it belongs to so a stale menu is never shown
+  const [menu, setMenu] = useState({ restaurant: "", dishes: [] });
+  const dishes = menu.restaurant === selectedRestaurant ? menu.dishes : [];
   const [pickerSlot, setPickerSlot] = useState("lunch");
+  const [reminderBusy, setReminderBusy] = useState(false);
+  const [showAi, setShowAi] = useState(false); // AI weekly plan panel
 
-  const loadPlans = async () => {
-    try { const res = await fetchMyMealPlans(); setPlans(res.plans || []); }
-    catch (err) { setError(err.response?.data?.message || "Could not load plans"); }
-    finally { setLoading(false); }
-  };
+  const loadPlans = () =>
+    fetchMyMealPlans()
+      .then((res) => setPlans(res.plans || []))
+      .catch((err) => setError(err.response?.data?.message || "Could not load plans"))
+      .finally(() => setLoading(false));
 
-  useEffect(() => { loadPlans(); fetchRestaurants().then((r) => setRestaurants(r.restaurants || [])).catch(() => {}); }, []);
-  useEffect(() => { if (!selectedRestaurant) { setDishes([]); return; } api.get(`/dishes/restaurant/${selectedRestaurant}`).then((r) => setDishes(r.data.menu || [])).catch(() => setDishes([])); }, [selectedRestaurant]);
+  useEffect(() => {
+    loadPlans();
+    fetchRestaurants().then((r) => setRestaurants(r.restaurants || [])).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!selectedRestaurant) return;
+    api.get(`/dishes/restaurant/${selectedRestaurant}`)
+      .then((r) => setMenu({ restaurant: selectedRestaurant, dishes: r.data.menu || [] }))
+      .catch(() => setMenu({ restaurant: selectedRestaurant, dishes: [] }));
+  }, [selectedRestaurant]);
 
   const handleCreate = async (e) => {
     e.preventDefault(); setError("");
@@ -55,35 +80,65 @@ export default function MealPlanner() {
     catch (err) { setError(err.response?.data?.message || "Could not update plan"); }
   };
 
-  const openPlan = async (id) => { try { const res = await fetchMealPlan(id); setActivePlan(res.plan); setActiveDay(DAYS[0]); setMsg(""); setEditingDayTarget(false); } catch (err) { setError(err.response?.data?.message || "Could not load plan"); } };
+  const openPlan = async (id) => { try { const res = await fetchMealPlan(id); setActivePlan(res.plan); setActiveDay(DAYS[0]); setMsg(""); setEditingDayTarget(false); setShowAi(false); } catch (err) { setError(err.response?.data?.message || "Could not load plan"); } };
+
+  // AI weekly plan saved → show it with a one-line summary
+  const handleGenerated = async (res, summary) => {
+    setShowAi(false); setError("");
+    loadPlans();
+    await openPlan(res.plan._id);
+    setMsg(summary);
+  };
   const startDayEdit = () => { const day = activePlan?.days?.find((d) => d.dayOfWeek === activeDay); setDayTargetForm({ calorieTarget: day?.calorieTarget || "", budgetTarget: day?.budgetTarget || "" }); setEditingDayTarget(true); };
 
   const saveDayTarget = async () => {
     if (!activePlan) return;
     const updatedDays = activePlan.days.map((day) => day.dayOfWeek !== activeDay ? day : { ...day, calorieTarget: Number(dayTargetForm.calorieTarget) || 0, budgetTarget: Number(dayTargetForm.budgetTarget) || 0 });
-    try { await updateMealPlan(activePlan._id, { days: updatedDays }); openPlan(activePlan._id); setMsg(`${activeDay} target updated!`); setEditingDayTarget(false); }
+    try { await updateMealPlan(activePlan._id, { days: cleanDays(updatedDays) }); openPlan(activePlan._id); setMsg(`${activeDay} target updated!`); setEditingDayTarget(false); }
     catch (err) { setError(err.response?.data?.message || "Could not update day target"); }
   };
 
   const resetDayTarget = async () => {
     if (!activePlan) return;
     const updatedDays = activePlan.days.map((day) => day.dayOfWeek !== activeDay ? day : { ...day, calorieTarget: 0, budgetTarget: 0 });
-    try { await updateMealPlan(activePlan._id, { days: updatedDays }); openPlan(activePlan._id); setMsg(`${activeDay} reset to plan default.`); setEditingDayTarget(false); }
+    try { await updateMealPlan(activePlan._id, { days: cleanDays(updatedDays) }); openPlan(activePlan._id); setMsg(`${activeDay} reset to plan default.`); setEditingDayTarget(false); }
     catch (err) { setError(err.response?.data?.message || "Could not reset day target"); }
   };
 
   const addDish = async (dishId) => {
     if (!activePlan) return;
     const updatedDays = activePlan.days.map((day) => day.dayOfWeek !== activeDay ? day : { ...day, meals: [...day.meals, { dish: dishId, mealSlot: pickerSlot }] });
-    try { await updateMealPlan(activePlan._id, { days: updatedDays }); openPlan(activePlan._id); setMsg("Dish added!"); }
+    try { await updateMealPlan(activePlan._id, { days: cleanDays(updatedDays) }); openPlan(activePlan._id); setMsg("Dish added!"); }
     catch (err) { setError(err.response?.data?.message || "Could not add dish"); }
   };
 
   const removeMeal = async (dayOfWeek, mealIndex) => {
     if (!activePlan) return;
     const updatedDays = activePlan.days.map((day) => { if (day.dayOfWeek !== dayOfWeek) return day; const m = [...day.meals]; m.splice(mealIndex, 1); return { ...day, meals: m }; });
-    try { await updateMealPlan(activePlan._id, { days: updatedDays }); openPlan(activePlan._id); }
+    try { await updateMealPlan(activePlan._id, { days: cleanDays(updatedDays) }); openPlan(activePlan._id); }
     catch (err) { setError(err.response?.data?.message || "Could not remove dish"); }
+  };
+
+  // M3-5 — daily reminder email opt-in
+  const toggleReminder = async () => {
+    if (!activePlan) return;
+    setError(""); setReminderBusy(true);
+    try {
+      const next = !activePlan.reminderEnabled;
+      await updateMealPlan(activePlan._id, { reminderEnabled: next });
+      setActivePlan({ ...activePlan, reminderEnabled: next });
+      setMsg(next ? "Daily reminder emails turned on." : "Daily reminder emails turned off.");
+      loadPlans();
+    } catch (err) { setError(err.response?.data?.message || "Could not update reminders"); }
+    finally { setReminderBusy(false); }
+  };
+
+  const sendReminderNow = async () => {
+    if (!activePlan) return;
+    setError(""); setReminderBusy(true);
+    try { const res = await sendMealPlanReminder(activePlan._id); setMsg(res.message || "Reminder sent!"); }
+    catch (err) { setError(err.response?.data?.message || "Could not send reminder"); }
+    finally { setReminderBusy(false); }
   };
 
   const handleDelete = async (id) => {
@@ -108,24 +163,43 @@ export default function MealPlanner() {
   // DETAIL VIEW
   // ════════════════════════════════════════════════════
   if (activePlan) {
+    // Group repeated dishes in a slot. `indices` are positions in the FULL
+    // day.meals array, so removeMeal() deletes the right entry.
     const groupSlotMeals = (slot) => {
-      const slotMeals = (currentDay?.meals || []).filter((m) => m.mealSlot === slot);
       const grouped = {};
-      slotMeals.forEach((m, idx) => { const id = m.dish?.toString() || m.dish; if (!grouped[id]) grouped[id] = { dishId: id, count: 0, indices: [] }; grouped[id].count++; grouped[id].indices.push(idx); });
+      (currentDay?.meals || []).forEach((m, idx) => {
+        if (m.mealSlot !== slot) return;
+        const id = m.dish?.toString() || m.dish;
+        if (!grouped[id]) grouped[id] = { dishId: id, name: m.name, restaurantName: m.restaurantName, calories: m.calories || 0, price: m.price || 0, unavailable: m.unavailable, count: 0, indices: [] };
+        grouped[id].count++;
+        grouped[id].indices.push(idx);
+      });
       return Object.values(grouped);
     };
 
     return (
       <AppLayout>
         <div className="planner-wrap">
-          <button className="kk-btn kk-btn--ghost kk-btn--sm" onClick={() => setActivePlan(null)} style={{ marginBottom: "var(--kk-space-3)" }}>
+          <button className="kk-btn kk-btn--ghost kk-btn--sm" onClick={() => { setActivePlan(null); setShowAi(false); }} style={{ marginBottom: "var(--kk-space-3)" }}>
             ← Back to plans
           </button>
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "var(--kk-space-1)" }}>
             <h2 className="kk-page-title">{activePlan.name}</h2>
-            <button className="kk-btn kk-btn--secondary kk-btn--sm" onClick={() => startEdit(activePlan)}>✏️ Edit plan</button>
+            <div className="kk-mp__head-actions">
+              <button className="kk-btn kk-btn--outline kk-btn--sm" onClick={() => setShowAi(!showAi)}>✨ Refill with AI</button>
+              <button className="kk-btn kk-btn--secondary kk-btn--sm" onClick={() => startEdit(activePlan)}>✏️ Edit plan</button>
+            </div>
           </div>
+
+          {showAi && (
+            <AiWeekGenerator
+              planId={activePlan._id}
+              defaults={{ dailyCalorieTarget: activePlan.dailyCalorieTarget, budgetPerDay: activePlan.budgetPerDay }}
+              onDone={handleGenerated}
+              onCancel={() => setShowAi(false)}
+            />
+          )}
 
           <p className="kk-page-subtitle" style={{ marginBottom: "var(--kk-space-1)" }}>
             Default target: {activePlan.dailyCalorieTarget} kcal/day
@@ -185,6 +259,25 @@ export default function MealPlanner() {
             )}
           </div>
 
+          <Card compact className="kk-reminder-card">
+            <div className="kk-reminder-card__text">
+              <strong>📧 Daily reminder emails</strong>
+              <span>
+                {activePlan.reminderEnabled
+                  ? "On — every morning we email you that day's meals from this plan."
+                  : "Off — turn on to get each day's meals by email every morning."}
+              </span>
+            </div>
+            <div className="kk-reminder-card__actions">
+              <button className={`kk-btn kk-btn--sm ${activePlan.reminderEnabled ? "kk-btn--outline" : "kk-btn--primary"}`} onClick={toggleReminder} disabled={reminderBusy}>
+                {activePlan.reminderEnabled ? "Turn off" : "Turn on"}
+              </button>
+              <button className="kk-btn kk-btn--ghost kk-btn--sm" onClick={sendReminderNow} disabled={reminderBusy}>
+                Send today's email now
+              </button>
+            </div>
+          </Card>
+
           <div className="totals-bar">
             {MACROS.map(([key, unit]) => (
               <div key={key} className="t-cell">
@@ -212,14 +305,15 @@ export default function MealPlanner() {
                 <div className="slot-title">{slot}</div>
                 {grouped.length === 0 && <p style={{ color: "var(--kk-text-muted)", fontSize: 13 }}>No dishes yet</p>}
                 {grouped.map((g) => {
-                  const dish = dishes.find((d) => d.id === g.dishId || d.id === g.dishId?.toString());
-                  const cal = dish?.nutrition?.calories || 0;
-                  const price = dish?.price || 0;
+                  const cal = g.calories;
+                  const price = g.price;
                   return (
                     <div key={g.dishId} className="meal-item">
                       <span>
-                        {dish?.name || "Loading…"}
+                        {g.name}
                         {g.count > 1 && <strong style={{ color: "var(--kk-orange)", marginLeft: 8 }}>×{g.count}</strong>}
+                        {g.restaurantName && <small className="kk-meal-item__restaurant">{g.restaurantName}</small>}
+                        {g.unavailable && <small className="kk-meal-item__warning">no longer on the menu</small>}
                       </span>
                       <div style={{ display: "flex", alignItems: "center", gap: "var(--kk-space-2)" }}>
                         <small style={{ color: "var(--kk-text-muted)" }}>
@@ -246,15 +340,21 @@ export default function MealPlanner() {
             </select>
             {dishes.length > 0 && (
               <div style={{ marginTop: "var(--kk-space-3)", maxHeight: 300, overflowY: "auto" }}>
-                {dishes.map((d) => (
-                  <div key={d.id} className="dish-option" onClick={() => addDish(d.id)}>
-                    <div>
-                      <strong>{d.name}</strong><br />
-                      <small>{d.nutrition?.calories || 0} kcal · ৳{d.price} · {d.dietaryTags?.join(", ") || "no tags"}</small>
+                {dishes.map((d) => {
+                  // The planner enforces dietary restrictions (M2-3): clashing
+                  // dishes are shown with the reason but can't be added.
+                  const blocked = d.dietary && !d.dietary.fits;
+                  return (
+                    <div key={d.id} className={`dish-option ${blocked ? "kk-mp__dish--blocked" : ""}`} onClick={() => !blocked && addDish(d.id)}>
+                      <div>
+                        <strong>{d.name}</strong><br />
+                        <small>{d.nutrition?.calories || 0} kcal · ৳{d.price} · {d.dietaryTags?.join(", ") || "no tags"}</small>
+                        <DietaryNote dietary={d.dietary} compact />
+                      </div>
+                      <button className="kk-btn kk-btn--primary kk-btn--sm" disabled={blocked} onClick={(e) => { e.stopPropagation(); if (!blocked) addDish(d.id); }}>+ Add</button>
                     </div>
-                    <button className="kk-btn kk-btn--primary kk-btn--sm" onClick={(e) => { e.stopPropagation(); addDish(d.id); }}>+ Add</button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -275,9 +375,16 @@ export default function MealPlanner() {
         {error && <div style={{ background: "var(--kk-red-light)", color: "var(--kk-red)", padding: "10px 16px", borderRadius: "var(--kk-radius-sm)", marginBottom: "var(--kk-space-4)", fontSize: 13 }}>{error}</div>}
         {msg && <div style={{ background: "var(--kk-green-light)", color: "var(--kk-green)", padding: "10px 16px", borderRadius: "var(--kk-radius-sm)", marginBottom: "var(--kk-space-4)", fontSize: 13, fontWeight: 500 }}>{msg}</div>}
 
-        <button className="kk-btn kk-btn--primary" onClick={() => setShowCreate(!showCreate)} style={{ marginBottom: "var(--kk-space-4)" }}>
-          {showCreate ? "Cancel" : "+ New meal plan"}
-        </button>
+        <div className="kk-mp__list-actions">
+          <button className="kk-btn kk-btn--primary" onClick={() => { setShowCreate(!showCreate); setShowAi(false); }}>
+            {showCreate ? "Cancel" : "+ New meal plan"}
+          </button>
+          <button className="kk-btn kk-btn--secondary" onClick={() => { setShowAi(!showAi); setShowCreate(false); }}>
+            ✨ Generate my week with AI
+          </button>
+        </div>
+
+        {showAi && <AiWeekGenerator onDone={handleGenerated} onCancel={() => setShowAi(false)} />}
 
         {showCreate && (
           <Card style={{ padding: "var(--kk-space-5)", marginBottom: "var(--kk-space-4)" }}>
@@ -290,7 +397,7 @@ export default function MealPlanner() {
           </Card>
         )}
 
-        {plans.length === 0 && !showCreate && (
+        {plans.length === 0 && !showCreate && !showAi && (
           <Card style={{ textAlign: "center", padding: "var(--kk-space-8) var(--kk-space-5)", color: "var(--kk-text-muted)" }}>
             No meal plans yet. Create your first one!
           </Card>
@@ -311,6 +418,7 @@ export default function MealPlanner() {
                 <div>
                   <h3>{pl.name}</h3>
                   <small>{pl.dailyCalorieTarget} kcal/day{pl.budgetPerDay > 0 && (" · ৳" + pl.budgetPerDay + "/day")}</small>
+                  {pl.reminderEnabled && <Badge variant="info" className="kk-plan-card__badge">📧 Reminders on</Badge>}
                 </div>
                 <div style={{ display: "flex", gap: "var(--kk-space-2)" }}>
                   <button className="kk-btn kk-btn--primary kk-btn--sm" onClick={() => openPlan(pl._id)}>Open</button>

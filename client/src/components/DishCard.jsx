@@ -6,6 +6,9 @@ import { fetchDishReviews } from "../api/reviews";
 import { logMeal } from "../api/nutrition";
 import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
+import SaveDishButton from "./social/SaveDishButton";
+import DietaryNote from "./DietaryNote";
+import { mediaUrl } from "../utils/media";
 import "../styles/nutrition.css";
 
 const NUTRIENTS = [
@@ -18,7 +21,9 @@ const NUTRIENTS = [
   ["fiber", "fiber g"],
 ];
 
-export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart, canReviewDish }) {
+// savedEntries / onSavedChange (M2-4): when onSavedChange is passed, a
+// "Save" button lets the user add the dish to their collections.
+export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart, canReviewDish, savedEntries, onSavedChange }) {
   const { user } = useAuth();
   const [expanded, setExpanded] = useState(false);
   const [reviews, setReviews] = useState([]);
@@ -52,7 +57,7 @@ export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart,
   const handleNewReview = (newReview) => {
     const enriched = {
       ...newReview,
-      user: { name: user.name },
+      user: { id: user.id, name: user.name, avatarUrl: user.avatarUrl },
     };
     setReviews((prev) => [enriched, ...prev]);
     setReviewMeta((prev) => ({
@@ -69,6 +74,7 @@ export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart,
       await logMeal(dishId, servings, restaurantId);
       setLogged(true);
     } catch {
+      // logging failed — leave "Logged ✓" hidden so the user can retry
     } finally {
       setLogging(false);
     }
@@ -76,6 +82,7 @@ export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart,
 
   return (
     <div className="dish-card">
+      {dish.imageUrl && <img className="kk-dish-photo" src={mediaUrl(dish.imageUrl)} alt={dish.name} loading="lazy" />}
       <div className="dish-top">
         <span className="dish-name">{dish.name}</span>
         <span className="dish-price">৳{dish.price}</span>
@@ -103,6 +110,10 @@ export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart,
           <span className="tag tag-verified">✓ verified</span>
         )}
       </div>
+
+      {/* M1-3: dishes are no longer hidden — clashes with the user's
+          allergies / diet are flagged here instead */}
+      <DietaryNote dietary={dish.dietary} />
 
       <div className="nutrition-grid">
         {NUTRIENTS.map(([key, label]) => (
@@ -142,6 +153,11 @@ export default function DishCard({ dish, restaurantId, cartQty = 0, onAddToCart,
                 </button>
               )}
             </div>
+          )}
+
+          {/* Save to collection (M2-4) */}
+          {onSavedChange && (
+            <SaveDishButton dishId={dishId} entries={savedEntries} onChange={(next) => onSavedChange(dishId, next)} />
           )}
 
           {/* Log Meal */}

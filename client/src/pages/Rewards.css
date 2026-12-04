@@ -1,42 +1,57 @@
+/* ═══════════════════════════════════════════════════════════════
+   Reward points (M3-7)
+   ═══════════════════════════════════════════════════════════════ */
+
+.kk-rewards-muted {
+  font-size: 13px;
+  color: var(--kk-text-muted);
+  margin-top: var(--kk-space-1);
+}
+
+.kk-rewards-banner {
+  margin-top: var(--kk-space-4);
+  padding: var(--kk-space-4);
+  border-radius: var(--kk-radius-sm);
+  background: var(--kk-orange-light);
+  border: 1px solid var(--kk-orange);
+  font-size: 14px;
+}
+
+.kk-rewards-banner a {
+  color: var(--kk-orange);
+  font-weight: 600;
+}
+
+/* ── Summary ── */
 .kk-rewards-summary {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: var(--kk-space-4);
   margin-top: var(--kk-space-5);
 }
 
-@media (max-width: 768px) {
-  .kk-rewards-summary { grid-template-columns: 1fr; }
-}
-
 .kk-rewards-stat {
-  padding: var(--kk-space-5);
-  border-radius: var(--kk-radius);
-  background: var(--kk-white);
-  border: 1px solid var(--kk-border);
   text-align: center;
 }
 
 .kk-rewards-stat__value {
+  display: block;
   font-size: 32px;
   font-weight: 700;
   color: var(--kk-orange);
-  display: block;
 }
 
 .kk-rewards-stat__label {
-  font-size: 13px;
-  color: var(--kk-text-secondary);
-  margin-top: var(--kk-space-1);
   display: block;
+  margin-top: var(--kk-space-1);
+  font-family: var(--kk-font-mono);
+  font-size: 12px;
+  color: var(--kk-text-secondary);
 }
 
+/* ── How to earn ── */
 .kk-rewards-earn {
   margin-top: var(--kk-space-6);
-  padding: var(--kk-space-5);
-  border-radius: var(--kk-radius);
-  background: var(--kk-white);
-  border: 1px solid var(--kk-border);
 }
 
 .kk-rewards-earn__grid {
@@ -46,14 +61,11 @@
   margin-top: var(--kk-space-4);
 }
 
-@media (max-width: 768px) {
-  .kk-rewards-earn__grid { grid-template-columns: 1fr; }
-}
-
 .kk-rewards-earn__item {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: var(--kk-space-3);
   padding: var(--kk-space-4);
   border-radius: var(--kk-radius-sm);
   background: var(--kk-bg);
@@ -66,27 +78,59 @@
 }
 
 .kk-rewards-earn__points {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--kk-orange);
+  white-space: nowrap;
 }
 
+/* ── Redeem ── */
 .kk-rewards-redeem {
   margin-top: var(--kk-space-6);
-  padding: var(--kk-space-5);
-  border-radius: var(--kk-radius);
   background: var(--kk-orange-pale);
   border: 1px solid var(--kk-orange);
 }
 
+.kk-rewards-redeem__row {
+  display: flex;
+  gap: var(--kk-space-2);
+  align-items: center;
+  margin-top: var(--kk-space-3);
+}
+
+.kk-rewards-redeem__row .kk-input {
+  flex: 1;
+  max-width: 240px;
+}
+
+.kk-rewards-toast {
+  margin-top: var(--kk-space-3);
+  padding: var(--kk-space-3) var(--kk-space-4);
+  border-radius: var(--kk-radius-sm);
+  background: var(--kk-green-light);
+  color: var(--kk-green);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.kk-rewards-redeem .kk-error {
+  margin-top: var(--kk-space-3);
+}
+
+/* ── History ── */
+.kk-rewards-history__title {
+  margin: var(--kk-space-6) 0 var(--kk-space-3);
+}
+
 .kk-rewards-history {
-  margin-top: var(--kk-space-6);
+  padding: 0;
 }
 
 .kk-rewards-history__item {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: var(--kk-space-3);
   padding: var(--kk-space-4);
   border-bottom: 1px solid var(--kk-border-light);
   font-size: 14px;
@@ -96,12 +140,35 @@
   border-bottom: none;
 }
 
+.kk-rewards-history__meta {
+  margin-top: 2px;
+  font-family: var(--kk-font-mono);
+  font-size: 11px;
+  color: var(--kk-text-muted);
+}
+
 .kk-rewards-points--positive {
   color: var(--kk-green);
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .kk-rewards-points--negative {
   color: var(--kk-red);
   font-weight: 700;
-} 
+  white-space: nowrap;
+}
+
+.kk-rewards-empty {
+  text-align: center;
+  color: var(--kk-text-muted);
+  font-size: 14px;
+  padding: var(--kk-space-8);
+}
+
+@media (max-width: 767px) {
+  .kk-rewards-summary,
+  .kk-rewards-earn__grid {
+    grid-template-columns: 1fr;
+  }
+}

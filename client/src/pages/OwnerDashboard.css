@@ -90,3 +90,28 @@
   font-size: 12.5px;
   color: var(--kk-text-muted);
 }
+
+/* ── Restaurant picture ── */
+.kk-owner-cover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kk-space-3);
+  margin-bottom: var(--kk-space-6);
+}
+
+.kk-owner-cover .kk-section-title {
+  margin: 0;
+}
+
+.kk-owner-cover .kk-image-upload__preview {
+  max-width: 640px;
+  aspect-ratio: 16 / 7; /* same shape as the Discover card */
+}
+
+.kk-owner-cover__ok {
+  background: var(--kk-green-light);
+  color: var(--kk-green);
+  border-radius: var(--kk-radius-sm);
+  padding: var(--kk-space-2) var(--kk-space-3);
+  font-size: 13px;
+}

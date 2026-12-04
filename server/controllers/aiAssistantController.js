@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import asyncHandler from "express-async-handler";
 import User from "../models/User.js";
 import ChatMessage from "../models/ChatMessage.js";
@@ -89,7 +90,7 @@ export const applyTargetGoal = asyncHandler(async (req, res) => {
 // CHAT
 // ─────────────────────────────────────────────────────────────
 
-const buildSystemPrompt = (user, calorieInfo, remaining, candidates) => {
+const buildSystemPrompt = (user, calorieInfo, remaining, candidates, focusRestaurant = null) => {
   const prefs = user.dietaryPreferences?.length ? user.dietaryPreferences.join(", ") : "none";
   const allergies = user.allergies?.length ? user.allergies.join(", ") : "none";
 
@@ -116,7 +117,7 @@ USER PROFILE
 - Dietary preferences: ${prefs}
 - Allergies: ${allergies}
 
-DISHES CURRENTLY AVAILABLE ON THE PLATFORM (already filtered for this user's allergies/diet, cheapest-calorie first):
+${focusRestaurant ? `The user is looking at the menu of ${focusRestaurant} right now — recommend only from that restaurant's dishes below.\n\n` : ""}DISHES CURRENTLY AVAILABLE ON THE PLATFORM (already filtered for this user's allergies/diet, cheapest-calorie first):
 ${dishList}
 
 RULES
@@ -132,6 +133,8 @@ RULES
 // @access Private/User + Premium
 export const chat = asyncHandler(async (req, res) => {
   const { message } = req.body;
+  // Optional: asked from a restaurant page ("Ask the AI about this menu")
+  const restaurantId = mongoose.Types.ObjectId.isValid(req.body.restaurantId) ? req.body.restaurantId : null;
   if (!message || !message.trim()) {
     res.status(400);
     throw new Error("Message is required");
@@ -142,11 +145,13 @@ export const chat = asyncHandler(async (req, res) => {
   const remaining = await getRemainingCalories(user);
   const candidates = await getCandidateDishes(user, {
     maxCalories: remaining.remaining > 0 ? remaining.remaining : undefined,
-    limit: 8,
+    limit: restaurantId ? 12 : 8,
+    restaurantId,
   });
+  const focusRestaurant = restaurantId ? candidates[0]?.restaurant?.businessName || null : null;
 
   const history = await ChatMessage.find({ user: user._id }).sort({ createdAt: 1 }).limit(20);
-  const systemPrompt = buildSystemPrompt(user, calorieInfo, remaining, candidates);
+  const systemPrompt = buildSystemPrompt(user, calorieInfo, remaining, candidates, focusRestaurant);
 
   let completion;
   try {

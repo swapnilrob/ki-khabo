@@ -58,6 +58,13 @@ const reviewSchema = new mongoose.Schema(
       default: "",
     },
 
+    // Up to 3 photos ("/api/images/<id>"), uploaded by the reviewer
+    photos: {
+      type: [String],
+      default: [],
+      validate: { validator: (v) => v.length <= 3, message: "A review can have at most 3 photos" },
+    },
+
     ownerResponse: { type: ownerResponseSchema, default: null },
     flagged: { type: Boolean, default: false },
     flagReason: { type: String, default: "", trim: true, maxlength: 500 },
@@ -89,6 +96,22 @@ reviewSchema.statics.syncRestaurantRating = async function (restaurantId) {
 
   const Restaurant = mongoose.model("Restaurant");
   await Restaurant.findByIdAndUpdate(restaurantId, {
+    averageRating: agg ? Math.round(agg.avg * 10) / 10 : 0,
+    totalReviews: agg ? agg.count : 0,
+  });
+};
+
+// Recompute a dish's cached rating (Dish.averageRating / totalReviews).
+// Those fields drive the menu stars, recommendations and the "For you"
+// strip, but nothing ever wrote to them, so every dish showed 0 reviews.
+reviewSchema.statics.syncDishRating = async function (dishId) {
+  if (!dishId) return;
+  const [agg] = await this.aggregate([
+    { $match: { dish: new mongoose.Types.ObjectId(String(dishId)), targetType: "dish" } },
+    { $group: { _id: "$dish", avg: { $avg: "$rating" }, count: { $sum: 1 } } },
+  ]);
+  const Dish = mongoose.model("Dish");
+  await Dish.findByIdAndUpdate(dishId, {
     averageRating: agg ? Math.round(agg.avg * 10) / 10 : 0,
     totalReviews: agg ? agg.count : 0,
   });

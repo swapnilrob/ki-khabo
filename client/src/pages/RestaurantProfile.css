@@ -1,0 +1,298 @@
+/* ═══════════════════════════════════════════════════════════════
+   Restaurant Profile (M1-2)
+   ═══════════════════════════════════════════════════════════════ */
+
+.kk-rp__back {
+  margin-bottom: var(--kk-space-3);
+}
+
+.kk-rp__loading,
+.kk-rp__muted {
+  font-size: 13px;
+  color: var(--kk-text-muted);
+}
+
+/* ── Header ── */
+.kk-rp__header {
+  margin-bottom: var(--kk-space-4);
+}
+
+.kk-rp__title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--kk-space-3);
+}
+
+.kk-rp__price {
+  font-family: var(--kk-font-mono);
+  font-size: 13px;
+  color: var(--kk-text-muted);
+}
+
+.kk-rp__rating {
+  margin: var(--kk-space-1) 0 var(--kk-space-3);
+}
+
+.kk-rp__meta {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kk-space-1);
+  font-size: 14px;
+  color: var(--kk-text-secondary);
+}
+
+.kk-rp__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kk-space-1);
+  margin-top: var(--kk-space-3);
+}
+
+.kk-rp__notice {
+  font-size: 13px;
+  color: var(--kk-text-secondary);
+  background: var(--kk-orange-pale);
+  border: 1px solid var(--kk-orange-light);
+  border-radius: var(--kk-radius-sm);
+  padding: var(--kk-space-3) var(--kk-space-4);
+  margin-bottom: var(--kk-space-4);
+}
+
+.kk-rp__notice a {
+  color: var(--kk-orange-hover);
+  font-weight: 600;
+}
+
+/* ── Reservation ── */
+.kk-rp__reserve {
+  margin-bottom: var(--kk-space-6);
+}
+
+.kk-rp__reserve-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--kk-space-3);
+}
+
+.kk-rp__reserve-head .kk-section-title {
+  margin-bottom: 0;
+}
+
+.kk-rp__reserve-form {
+  margin-top: var(--kk-space-4);
+}
+
+.kk-rp__toast {
+  margin-top: var(--kk-space-3);
+  margin-bottom: var(--kk-space-3);
+}
+
+.kk-rp__full-btn {
+  width: 100%;
+  margin-top: var(--kk-space-2);
+}
+
+/* ── Menu ── */
+.kk-rp__menu-title {
+  margin-top: var(--kk-space-2);
+}
+
+.kk-rp__count {
+  font-size: 12px;
+  font-weight: 400;
+  font-family: var(--kk-font-mono);
+  color: var(--kk-text-muted);
+}
+
+.kk-rp__tabs {
+  margin-bottom: var(--kk-space-3);
+}
+
+.kk-rp__empty {
+  text-align: center;
+  padding: var(--kk-space-8);
+  color: var(--kk-text-muted);
+}
+
+.kk-rp__category {
+  margin-bottom: var(--kk-space-5);
+}
+
+.kk-rp__category-title {
+  display: inline-block;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: var(--kk-space-3);
+  padding-bottom: 2px;
+  border-bottom: 2px solid var(--kk-orange);
+}
+
+/* ── Reviews ── */
+.kk-rp__reviews {
+  margin-top: var(--kk-space-7);
+  padding-top: var(--kk-space-6);
+  border-top: 1px solid var(--kk-border);
+}
+
+.kk-rp__review-form {
+  margin-top: var(--kk-space-5);
+}
+
+.kk-rp__hint {
+  margin-top: var(--kk-space-4);
+  font-size: 13px;
+  color: var(--kk-text-muted);
+}
+
+.kk-rp__cart-spacer {
+  height: 64px;
+}
+
+/* ── Floating cart bar ── */
+.kk-cart-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1000;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--kk-space-3);
+  padding: var(--kk-space-3) var(--kk-space-6);
+  background: var(--kk-orange);
+  color: var(--kk-text-on-orange);
+  box-shadow: var(--kk-shadow-md);
+}
+
+.kk-cart-bar__summary {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.kk-cart-bar__btn {
+  background: var(--kk-white);
+  color: var(--kk-orange);
+  border: none;
+  border-radius: var(--kk-radius-pill);
+  padding: var(--kk-space-2) var(--kk-space-5);
+  font-family: var(--kk-font-body);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kk-cart-bar__btn:hover {
+  background: var(--kk-orange-light);
+}
+
+/* ── Cart drawer ── */
+.kk-cart-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  background: color-mix(in srgb, var(--kk-text) 50%, transparent);
+}
+
+.kk-cart-drawer {
+  width: 100%;
+  max-width: 500px;
+  max-height: 70vh;
+  overflow-y: auto;
+  background: var(--kk-white);
+  border-radius: var(--kk-radius-lg) var(--kk-radius-lg) 0 0;
+  padding: var(--kk-space-6);
+}
+
+.kk-cart-drawer__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--kk-space-3);
+}
+
+.kk-cart-drawer__head .kk-section-title {
+  margin-bottom: 0;
+}
+
+.kk-cart-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--kk-space-3);
+  padding: var(--kk-space-3) 0;
+  border-bottom: 1px solid var(--kk-border-light);
+}
+
+.kk-cart-item__name {
+  font-size: 14px;
+}
+
+.kk-cart-item__each {
+  font-size: 12px;
+  color: var(--kk-text-muted);
+  margin-top: 2px;
+}
+
+.kk-cart-item__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--kk-space-2);
+}
+
+.kk-cart-item__qty-btn {
+  min-width: 28px;
+}
+
+.kk-cart-item__qty {
+  font-weight: 700;
+}
+
+.kk-cart-item__line {
+  min-width: 56px;
+  text-align: right;
+  font-weight: 700;
+}
+
+.kk-cart-drawer__total {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--kk-space-4) 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+@media (max-width: 600px) {
+  .kk-cart-bar {
+    padding: var(--kk-space-3) var(--kk-space-4);
+  }
+}
+
+/* ── Follow restaurant (M2-4) ── */
+.kk-rp__follow {
+  margin-top: var(--kk-space-2);
+}
+
+/* ── Dietary notice + "fits me" toggle (M1-3) ── */
+.kk-rp__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kk-space-3);
+}
+
+.kk-rp__fits-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kk-space-2);
+  font-weight: 600;
+  color: var(--kk-text);
+  cursor: pointer;
+}

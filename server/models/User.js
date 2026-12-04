@@ -66,8 +66,20 @@ const userSchema = new mongoose.Schema(
     premiumExpiry: { type: Date, default: null },
     subscriptionPlan: { type: String, enum: ["monthly", "yearly", null], default: null },
     rewardPoints: { type: Number, default: 0 },
+    // ৳ credit from redeemed points, taken off the next subscription (M3-7)
+    rewardCredit: { type: Number, default: 0, min: 0 },
 
     isActive: { type: Boolean, default: true },
+
+    // Profile picture — "/api/images/<id>" (see models/Image.js)
+    avatarUrl: { type: String, default: "" },
+
+    // Forgot-password: only a SHA-256 hash of the emailed token is stored,
+    // so a leaked database can't be used to reset anyone's password.
+    passwordResetTokenHash: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
+    // Tokens issued before this moment stop working (password changed/reset)
+    passwordChangedAt: { type: Date, select: false },
   },
   { timestamps: true }
 );  
@@ -76,7 +88,15 @@ userSchema.pre("save", async function () {
   if (!this.isModified("password")) return;
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
+  // Log out every other session — except on sign-up. One second back so a
+  // token issued right after this save (same second) still counts as newer.
+  if (!this.isNew) this.passwordChangedAt = new Date(Date.now() - 1000);
 });
+
+// Was this JWT (iat in seconds) issued before the last password change?
+userSchema.methods.tokenIssuedBeforePasswordChange = function (iat) {
+  return !!this.passwordChangedAt && iat * 1000 < this.passwordChangedAt.getTime();
+};
 
 userSchema.methods.matchPassword = function (enteredPassword) {
   return bcrypt.compare(enteredPassword, this.password);

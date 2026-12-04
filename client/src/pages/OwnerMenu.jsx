@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  fetchMyMenu, createDish, updateDish, deleteDish,
-} from "../api/dishes";
-import "../styles/menu.css";
+import { fetchMyMenu, createDish, updateDish, deleteDish } from "../api/dishes";
+import AppLayout from "../components/AppLayout";
+import { Card, Badge } from "../components/ui";
+import ImageUpload from "../components/ImageUpload";
+import { mediaUrl } from "../utils/media";
+import "./OwnerMenu.css";
 
 const CATEGORIES = ["appetizer", "main", "dessert", "beverage", "side", "combo"];
 const DIET_TAGS = [
@@ -11,10 +13,15 @@ const DIET_TAGS = [
   "dairy-free", "nut-free", "low-carb", "high-protein",
 ];
 const ALLERGENS = ["nuts", "dairy", "shellfish", "eggs", "soy", "gluten", "fish", "sesame"];
-const NUTRIENTS = ["calories", "protein", "carbohydrates", "fat", "sugar", "sodium", "fiber"];
+const NUTRIENTS = [
+  ["calories", "kcal"], ["protein", "g"], ["carbohydrates", "g"], ["fat", "g"],
+  ["sugar", "g"], ["sodium", "mg"], ["fiber", "g"],
+];
+
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const emptyForm = {
-  name: "", description: "", price: "", category: "main",
+  name: "", description: "", price: "", category: "main", imageUrl: "",
   dietaryTags: [], allergens: [],
   nutrition: { calories: "", protein: "", carbohydrates: "", fat: "", sugar: "", sodium: "", fiber: "" },
 };
@@ -28,16 +35,11 @@ export default function OwnerMenu() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
-    try {
-      const res = await fetchMyMenu();
-      setDishes(res.dishes);
-    } catch (err) {
-      setError(err.response?.data?.message || "Could not load your menu");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const load = () =>
+    fetchMyMenu()
+      .then((res) => setDishes(res.dishes))
+      .catch((err) => setError(err.response?.data?.message || "Could not load your menu"))
+      .finally(() => setLoading(false));
 
   useEffect(() => { load(); }, []);
 
@@ -69,27 +71,35 @@ export default function OwnerMenu() {
       description: d.description || "",
       price: d.price,
       category: d.category,
+      imageUrl: d.imageUrl || "",
       dietaryTags: d.dietaryTags || [],
       allergens: d.allergens || [],
       nutrition: NUTRIENTS.reduce(
-        (acc, k) => ({ ...acc, [k]: d.nutrition?.[k] ?? "" }), {}
+        (acc, [k]) => ({ ...acc, [k]: d.nutrition?.[k] ?? "" }), {}
       ),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const submit = async (e) => {
-    e.preventDefault();
+  // No <form> tag (project rule) — the button calls this directly
+  const submit = async () => {
     setError("");
     setMsg("");
+
+    if (!form.name.trim() || form.price === "") {
+      setError("Dish name and price are required");
+      return;
+    }
+
     setBusy(true);
 
     // Blank number inputs become 0, not empty strings
     const payload = {
       ...form,
+      name: form.name.trim(),
       price: Number(form.price),
       nutrition: NUTRIENTS.reduce(
-        (acc, k) => ({ ...acc, [k]: Number(form.nutrition[k]) || 0 }), {}
+        (acc, [k]) => ({ ...acc, [k]: Number(form.nutrition[k]) || 0 }), {}
       ),
     };
 
@@ -131,158 +141,160 @@ export default function OwnerMenu() {
     }
   };
 
-  if (loading) return <p style={{ padding: 24 }}>Loading…</p>;
+  if (loading) {
+    return (
+      <AppLayout>
+        <p className="kk-owner-menu__loading">Loading…</p>
+      </AppLayout>
+    );
+  }
 
   return (
-    <div className="profile-wrap">
-      <Link to="/owner">← Owner dashboard</Link>
-      <h1 style={{ margin: "12px 0 16px" }}>Manage Menu</h1>
+    <AppLayout>
+      <Link to="/owner" className="kk-btn kk-btn--ghost kk-btn--sm kk-owner-menu__back">← Owner dashboard</Link>
+      <h2 className="kk-page-title">Manage Menu</h2>
+      <p className="kk-page-subtitle">Add, edit or hide dishes and keep their nutrition info up to date.</p>
 
-      {error && <p className="error">{error}</p>}
-      {msg && <p style={{ color: "#2e7d32", fontWeight: 600 }}>{msg}</p>}
+      {error && <div className="kk-error">{error}</div>}
+      {msg && <div className="kk-owner-menu__toast">{msg}</div>}
 
-      {/* ── Add / edit form ── */}
-      <form onSubmit={submit} className="profile-header">
-        <h3 style={{ marginBottom: 12 }}>
-          {editingId ? "Edit dish" : "Add a new dish"}
-        </h3>
+      {/* ── Add / edit ── */}
+      <Card className="kk-owner-menu__form">
+        <h3 className="kk-section-title">{editingId ? "Edit dish" : "Add a new dish"}</h3>
 
-        <input
-          name="name" placeholder="Dish name" value={form.name}
-          onChange={change} required
-          style={{ width: "100%", padding: 10, marginBottom: 8, border: "1px solid #ddd", borderRadius: 6 }}
-        />
-        <textarea
-          name="description" placeholder="Description" value={form.description}
-          onChange={change} rows={2}
-          style={{ width: "100%", padding: 10, marginBottom: 8, border: "1px solid #ddd", borderRadius: 6, fontFamily: "inherit" }}
-        />
-
-        <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-          <input
-            name="price" type="number" min="0" step="1" placeholder="Price (৳)"
-            value={form.price} onChange={change} required
-            style={{ flex: 1, padding: 10, border: "1px solid #ddd", borderRadius: 6 }}
-          />
-          <select
-            name="category" value={form.category} onChange={change}
-            style={{ flex: 1, padding: 10, border: "1px solid #ddd", borderRadius: 6 }}
-          >
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+        <div className="kk-input-group">
+          <label>Dish name</label>
+          <input className="kk-input" name="name" placeholder="e.g. Kacchi Biryani" value={form.name} onChange={change} />
         </div>
 
-        <p style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Dietary tags</p>
-        <div style={{ marginBottom: 10 }}>
+        <div className="kk-input-group">
+          <label>Dish picture</label>
+          <ImageUpload
+            kind="dish"
+            shape="wide"
+            label="Picture"
+            emptyText="Add a photo — dishes with pictures get noticed"
+            value={form.imageUrl}
+            onChange={(url) => setForm((f) => ({ ...f, imageUrl: url }))}
+          />
+        </div>
+
+        <div className="kk-input-group">
+          <label>Description</label>
+          <textarea className="kk-input" name="description" rows={2} placeholder="Short description" value={form.description} onChange={change} />
+        </div>
+
+        <div className="kk-owner-menu__row">
+          <div className="kk-input-group">
+            <label>Price (৳)</label>
+            <input className="kk-input" name="price" type="number" min="0" step="1" placeholder="0" value={form.price} onChange={change} />
+          </div>
+          <div className="kk-input-group">
+            <label>Category</label>
+            <select className="kk-input" name="category" value={form.category} onChange={change}>
+              {CATEGORIES.map((c) => <option key={c} value={c}>{cap(c)}</option>)}
+            </select>
+          </div>
+        </div>
+
+        <div className="kk-owner-menu__label">Dietary tags</div>
+        <div className="kk-owner-menu__chips">
           {DIET_TAGS.map((t) => (
-            <span
+            <button
               key={t}
+              type="button"
+              className={`kk-chip ${form.dietaryTags.includes(t) ? "kk-chip--diet" : ""}`}
               onClick={() => toggleInList("dietaryTags", t)}
-              className="tag"
-              style={{
-                cursor: "pointer",
-                background: form.dietaryTags.includes(t) ? "#1e7d34" : "#eee",
-                color: form.dietaryTags.includes(t) ? "#fff" : "#666",
-              }}
             >
               {t}
-            </span>
+            </button>
           ))}
         </div>
 
-        <p style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Allergens</p>
-        <div style={{ marginBottom: 12 }}>
+        <div className="kk-owner-menu__label">Allergens</div>
+        <div className="kk-owner-menu__chips">
           {ALLERGENS.map((a) => (
-            <span
+            <button
               key={a}
+              type="button"
+              className={`kk-chip ${form.allergens.includes(a) ? "kk-chip--allergen" : ""}`}
               onClick={() => toggleInList("allergens", a)}
-              className="tag"
-              style={{
-                cursor: "pointer",
-                background: form.allergens.includes(a) ? "#c0392b" : "#eee",
-                color: form.allergens.includes(a) ? "#fff" : "#666",
-              }}
             >
               {a}
-            </span>
+            </button>
           ))}
         </div>
 
-        <p style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-          Nutrition (per serving)
-        </p>
-        <div className="nutrition-grid" style={{ borderTop: "none", paddingTop: 0 }}>
-          {NUTRIENTS.map((k) => (
-            <div key={k}>
-              <label style={{ fontSize: 10, color: "#888", textTransform: "uppercase" }}>
-                {k}
-              </label>
-              <input
-                name={k} type="number" min="0" value={form.nutrition[k]}
-                onChange={changeNutrition} placeholder="0"
-                style={{ width: "100%", padding: 7, border: "1px solid #ddd", borderRadius: 6 }}
-              />
+        <div className="kk-owner-menu__label">Nutrition (per serving)</div>
+        <div className="kk-owner-menu__nutrition">
+          {NUTRIENTS.map(([k, unit]) => (
+            <div key={k} className="kk-input-group">
+              <label>{cap(k)} <span className="kk-owner-menu__unit">{unit}</span></label>
+              <input className="kk-input" name={k} type="number" min="0" placeholder="0" value={form.nutrition[k]} onChange={changeNutrition} />
             </div>
           ))}
         </div>
 
-        <div style={{ marginTop: 14, display: "flex", gap: 8 }}>
-          <button type="submit" disabled={busy}>
+        <div className="kk-owner-menu__actions">
+          <button className="kk-btn kk-btn--primary" onClick={submit} disabled={busy}>
             {busy ? "Saving…" : editingId ? "Save changes" : "Add dish"}
           </button>
           {editingId && (
-            <button type="button" onClick={reset} style={{ background: "#777" }}>
-              Cancel
-            </button>
+            <button className="kk-btn kk-btn--ghost" onClick={reset}>Cancel</button>
           )}
         </div>
-      </form>
+      </Card>
 
       {/* ── Existing menu ── */}
-      <h2 style={{ fontSize: 20, marginTop: 24 }}>Your dishes ({dishes.length})</h2>
-      {dishes.length === 0 && <p style={{ color: "#666" }}>No dishes yet. Add your first one above.</p>}
+      <h3 className="kk-section-title">
+        Your dishes <span className="kk-owner-menu__count">{dishes.length}</span>
+      </h3>
 
-      {dishes.map((d) => (
-        <div key={d.id} className="dish-card">
-          <div className="dish-top">
-            <span className="dish-name">
-              {d.name}{" "}
-              {!d.isAvailable && (
-                <small style={{ color: "#c0392b", fontWeight: 400 }}>(hidden)</small>
-              )}
-            </span>
-            <span className="dish-price">৳{d.price}</span>
-          </div>
+      {dishes.length === 0 && (
+        <Card className="kk-owner-menu__empty">No dishes yet. Add your first one above.</Card>
+      )}
 
-          <p className="dish-desc">
-            {d.category} · {d.nutrition?.calories ?? 0} kcal
-            {d.description ? ` · ${d.description}` : ""}
-          </p>
+      <div className="kk-owner-menu__list">
+        {dishes.map((d) => (
+          <Card key={d.id} className={`kk-owner-dish ${!d.isAvailable ? "kk-owner-dish--hidden" : ""}`}>
+            {d.imageUrl ? (
+              <img className="kk-owner-dish__img" src={mediaUrl(d.imageUrl)} alt={d.name} loading="lazy" />
+            ) : (
+              <button className="kk-owner-dish__noimg" onClick={() => startEdit(d)}>📷 Add a picture</button>
+            )}
+            <div className="kk-owner-dish__top">
+              <div>
+                <div className="kk-owner-dish__name">
+                  {d.name}
+                  {!d.isAvailable && <Badge variant="neutral">Hidden</Badge>}
+                  {d.nutritionVerified && <Badge variant="info">Verified</Badge>}
+                </div>
+                <div className="kk-owner-dish__meta">
+                  {cap(d.category)} · {d.nutrition?.calories ?? 0} kcal
+                </div>
+              </div>
+              <span className="kk-owner-dish__price">৳{d.price}</span>
+            </div>
 
-          <div>
-            {d.dietaryTags?.map((t) => <span key={t} className="tag tag-diet">{t}</span>)}
-            {d.allergens?.map((a) => <span key={a} className="tag tag-allergen">{a}</span>)}
-          </div>
+            {d.description && <p className="kk-owner-dish__desc">{d.description}</p>}
 
-          <div style={{ marginTop: 10, display: "flex", gap: 8 }}>
-            <button onClick={() => startEdit(d)} style={{ padding: "6px 12px", fontSize: 13 }}>
-              Edit
-            </button>
-            <button
-              onClick={() => toggleAvailable(d)}
-              style={{ padding: "6px 12px", fontSize: 13, background: "#777" }}
-            >
-              {d.isAvailable ? "Hide" : "Show"}
-            </button>
-            <button
-              onClick={() => remove(d)}
-              style={{ padding: "6px 12px", fontSize: 13, background: "#b93a3a" }}
-            >
-              Delete
-            </button>
-          </div>
-        </div>
-      ))}
-    </div>
+            {(d.dietaryTags?.length > 0 || d.allergens?.length > 0) && (
+              <div className="kk-owner-dish__tags">
+                {d.dietaryTags?.map((t) => <Badge key={t} variant="success">{t}</Badge>)}
+                {d.allergens?.map((a) => <Badge key={a} variant="danger">{a}</Badge>)}
+              </div>
+            )}
+
+            <div className="kk-owner-dish__actions">
+              <button className="kk-btn kk-btn--secondary kk-btn--sm" onClick={() => startEdit(d)}>Edit</button>
+              <button className="kk-btn kk-btn--outline kk-btn--sm" onClick={() => toggleAvailable(d)}>
+                {d.isAvailable ? "Hide" : "Show"}
+              </button>
+              <button className="kk-btn kk-btn--danger kk-btn--sm" onClick={() => remove(d)}>Delete</button>
+            </div>
+          </Card>
+        ))}
+      </div>
+    </AppLayout>
   );
-} 
+}

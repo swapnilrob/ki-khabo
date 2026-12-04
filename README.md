@@ -88,6 +88,19 @@ Ki Khabo is a comprehensive food discovery and ordering platform built for the D
 - Premium subscription via Stripe (200 BDT/month or 2,000 BDT/year)
 - Loyalty reward points redeemable as subscription discounts
 
+### Showcase features
+- **Chat to order** — type *"something spicy under ৳300 and 600 kcal near Gulshan"* into one box on Discover. Groq (with a rules fallback) reads budget, calories, Dhaka area, taste, cuisine and diet, then builds a cart from real menu items or fills in the Discover filters. Allergens are always left out.
+- **AI weekly meal plan** — one button fills all 7 days from real dishes inside the calorie goal, budget and diet. The AI proposes the week; any day that misses the numbers is fixed by an optimizer. A full week earns the meal-plan reward points automatically.
+- **Live order tracking** — Socket.io pushes order status changes (approve, reject, complete, cancel…) and new notifications to both the customer and the restaurant the moment they happen.
+- **Installable app (PWA)** — manifest, icons and a service worker; "Install app" appears in the navbar on supported browsers (Share → Add to Home Screen on iPhone).
+- **Admin activity charts** — daily orders, revenue and new sign-ups for the last 7 / 30 / 90 days (Bangladesh days).
+
+### Accounts & pictures
+- **Forgot password** — "Forgot password?" on the login page emails a one-time link (valid 30 minutes). Only a hash of the token is stored.
+- **Profile & Settings** — profile picture, change password (signs out other devices) and delete account (food-seekers; completed orders stay with the restaurant, pending ones are cancelled). Owners and admins use **Account settings** (`/account`, from the navbar picture).
+- **Pictures everywhere** — restaurant featured picture (owner dashboard), dish pictures (menu editor), up to 3 photos per review, and text/picture posts on the Community feed with likes and comments.
+- Pictures are shrunk in the browser and stored in MongoDB (`images` collection), so they survive Render restarts and need no extra account.
+
 ---
 
 ## Project Structure
@@ -230,6 +243,7 @@ Open `http://localhost:5173` in your browser.
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/stats` | Platform overview (user counts, pending restaurants) |
+| `GET` | `/stats/timeseries?days=30` | Daily orders, revenue and new users (7, 30 or 90 days) |
 | `GET` | `/restaurants?status=pending` | List restaurants, optionally filtered by status |
 | `PATCH` | `/restaurants/:id/status` | Approve or reject a restaurant application |
 | `PATCH` | `/restaurants/:id/toggle-active` | Deactivate / reactivate a restaurant |
@@ -237,6 +251,40 @@ Open `http://localhost:5173` in your browser.
 | `PATCH` | `/users/:id/toggle-active` | Deactivate / reactivate a user account |
 | `GET` | `/settings` | Read platform settings (pricing, reward rates) |
 | `PUT` | `/settings` | Update platform settings |
+
+### Pictures, posts & account
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/api/images` | Logged in | `{ dataUrl, kind }` → `{ url }` (JPEG/PNG/WebP, max 1.5 MB; kind = avatar, restaurant, dish, review, post) |
+| `GET` | `/api/images/:id` | Public | The picture (cached for a year) |
+| `PUT` | `/api/restaurants/my-restaurant/cover` | Owner | `{ coverImage }` — set or remove ("") the featured picture |
+| `POST` | `/api/posts` | User | `{ text, imageUrl }` — share a post |
+| `DELETE` | `/api/posts/:id` | User | Delete your post |
+| `GET` | `/api/posts/user/:userId` | Public | A user's posts |
+| `POST` | `/api/auth/forgot-password` | Public | `{ email }` — emails a reset link |
+| `POST` | `/api/auth/reset-password/:token` | Public | `{ password }` — sets it and logs in |
+| `DELETE` | `/api/auth/me` | User | `{ password }` — delete your account |
+
+`PUT /api/auth/me` also accepts `avatarUrl`, and returns a new `token` when the password changes. Reviews accept `photos` (up to 3); likes and comments work on `post` too.
+
+### Chat to order — `/api/order-chat`
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/` | User | `{ message }` → understood filters, a ready cart, other matching dishes and Discover filters |
+
+Discover (`GET /api/discover/restaurants`) also accepts `maxPrice`, `maxKcal`, `spicy=1` and `area=Gulshan`.
+
+### Meal planner — `/api/meal-planner`
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/generate` | User | AI weekly plan. Body: `dailyCalorieTarget`, `budgetPerDay`, `slots`, optional `planId` to refill a plan |
+
+### Live updates (Socket.io)
+
+The API server also accepts Socket.io connections on the same URL, authenticated with the login JWT (`auth: { token }`). Events: `order:new`, `order:updated`, `notification:new`.
 
 ### Restaurants — `/api/restaurants`
 

@@ -119,3 +119,66 @@
 .dish-option:hover {
   background: #f9f5f5;
 }
+/* ── M3-5 reminder card + meal item details ── */
+.kk-reminder-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--kk-space-3);
+  flex-wrap: wrap;
+  margin: var(--kk-space-3) 0;
+}
+
+.kk-reminder-card__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kk-space-1);
+  font-size: 14px;
+}
+
+.kk-reminder-card__text span {
+  font-size: 13px;
+  color: var(--kk-text-secondary);
+}
+
+.kk-reminder-card__actions {
+  display: flex;
+  gap: var(--kk-space-2);
+  flex-wrap: wrap;
+}
+
+.kk-meal-item__restaurant,
+.kk-meal-item__warning {
+  display: block;
+  font-size: 11px;
+  font-family: var(--kk-font-mono);
+  color: var(--kk-text-muted);
+}
+
+.kk-meal-item__warning {
+  color: var(--kk-red);
+}
+
+.kk-plan-card__badge {
+  margin-left: var(--kk-space-2);
+}
+
+/* Dish clashes with the user's dietary settings — visible but not addable */
+.kk-mp__dish--blocked {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ── AI weekly plan buttons ── */
+.kk-mp__list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kk-space-2);
+  margin-bottom: var(--kk-space-4);
+}
+
+.kk-mp__head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kk-space-2);
+}

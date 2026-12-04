@@ -19,12 +19,24 @@ export default function Subscription() {
   const [plans, setPlans] = useState(null);
   const [features, setFeatures] = useState({ free: [], premium: [] });
   const [status, setStatus] = useState(null);
+
+  // Reward credit (M3-7) that checkout will take off — mirrors the server:
+  // at least ৳100 is always paid by card.
+  const creditFor = (price = 0) =>
+    Math.max(0, Math.min(status?.rewardCredit || 0, price - 100));
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [selectedPlan, setSelectedPlan] = useState("monthly");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  // Coming back from Stripe (?success=true&session_id=…) starts in the
+  // "verifying" state instead of switching it on inside the effect
+  const [submitting, setSubmitting] = useState(
+    () => searchParams.get("success") === "true" && !!searchParams.get("session_id")
+  );
+  // Back from a cancelled Stripe checkout (?cancelled=true)
+  const [error, setError] = useState(() =>
+    searchParams.get("cancelled") === "true" ? "Payment was cancelled. You can try again anytime." : ""
+  );
   const [confirmation, setConfirmation] = useState(null);
 
   // Load plans, status, history
@@ -55,7 +67,6 @@ export default function Subscription() {
     const success = searchParams.get("success");
 
     if (success === "true" && sessionId) {
-      setSubmitting(true);
       verifyCheckout(sessionId)
         .then((result) => {
           setConfirmation(result.subscription);
@@ -84,10 +95,8 @@ export default function Subscription() {
         });
     }
 
-    if (searchParams.get("cancelled") === "true") {
-      setError("Payment was cancelled. You can try again anytime.");
-      setSearchParams({});
-    }
+    if (searchParams.get("cancelled") === "true") setSearchParams({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per Stripe redirect
   }, [searchParams]);
 
   const handleCheckout = async () => {
@@ -242,6 +251,13 @@ export default function Subscription() {
               <div className="kk-error" style={{ marginBottom: 12 }}>{error}</div>
             )}
 
+            {creditFor(plans[selectedPlan]?.price) > 0 && (
+              <div className="kk-sub-credit">
+                🎁 ৳{creditFor(plans[selectedPlan]?.price)} reward credit will be applied —{" "}
+                <Link to="/app/rewards">from your redeemed points</Link>
+              </div>
+            )}
+
             <button
               className="kk-btn kk-btn--primary"
               style={{ width: "100%", fontSize: 15, padding: "12px 24px" }}
@@ -250,7 +266,7 @@ export default function Subscription() {
             >
               {submitting
                 ? "Redirecting to Stripe…"
-                : `💳 Pay ৳${plans[selectedPlan]?.price} with Stripe`}
+                : `💳 Pay ৳${(plans[selectedPlan]?.price || 0) - creditFor(plans[selectedPlan]?.price)} with Stripe`}
             </button>
           </div>
         </>

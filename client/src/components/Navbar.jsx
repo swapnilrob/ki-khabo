@@ -3,6 +3,8 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import "./Navbar.css";
 import NotificationBell from "./NotificationBell";
+import InstallAppButton from "./InstallAppButton";
+import { mediaUrl } from "../utils/media";
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -47,6 +49,7 @@ export default function Navbar() {
 
         {/* ── Right side ── */}
         <div className="kk-navbar__actions">
+          <InstallAppButton />
           {user && <NotificationBell />}
           <div className="kk-navbar__search">
             <svg className="kk-navbar__search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -63,8 +66,8 @@ export default function Navbar() {
 
           {user ? (
             <div className="kk-navbar__user-group">
-              <Link to={dashPath} className="kk-navbar__avatar" title={user.name}>
-                {user.name.charAt(0).toUpperCase()}
+              <Link to={user.role === "user" ? "/app/preferences" : "/account"} className="kk-navbar__avatar" title={`${user.name} — profile & settings`}>
+                {user.avatarUrl ? <img src={mediaUrl(user.avatarUrl)} alt="" /> : user.name.charAt(0).toUpperCase()}
               </Link>
               <button onClick={handleLogout} className="kk-btn kk-btn--ghost kk-btn--sm">
                 Log out

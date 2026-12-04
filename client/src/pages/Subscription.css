@@ -190,3 +190,17 @@
 .kk-sub-status--cancelled {
   color: var(--kk-text-muted);
 } 
+/* ── Reward credit note (M3-7) ── */
+.kk-sub-credit {
+  margin-bottom: var(--kk-space-3);
+  padding: var(--kk-space-3) var(--kk-space-4);
+  border-radius: var(--kk-radius-sm);
+  background: var(--kk-green-light);
+  color: var(--kk-green);
+  font-size: 13px;
+}
+
+.kk-sub-credit a {
+  color: var(--kk-green);
+  font-weight: 600;
+}

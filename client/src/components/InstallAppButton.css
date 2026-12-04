@@ -1,0 +1,24 @@
+.kk-install {
+  position: relative;
+}
+
+.kk-install__tip {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--kk-space-2));
+  width: 220px;
+  padding: var(--kk-space-3);
+  background: var(--kk-white);
+  border: 1px solid var(--kk-border);
+  border-radius: var(--kk-radius-sm);
+  box-shadow: var(--kk-shadow-md);
+  font-size: 13px;
+  color: var(--kk-text-secondary);
+  z-index: 50;
+}
+
+@media (max-width: 768px) {
+  .kk-install__text {
+    display: none;
+  }
+}

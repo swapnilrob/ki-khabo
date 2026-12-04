@@ -6,6 +6,7 @@ import "./UserDashboard.css";
 
 const MAIN_FEATURES = [
   { to: "/discover",           icon: "🔍", label: "Discover & Search",     desc: "Find restaurants nearby" },
+  { to: "/discover#ask",       icon: "✨", label: "Chat to Order",          desc: "Say it, we build the cart" },
   { to: "/app/recommendations", icon: "🎯", label: "Recommendations",      desc: "Dishes picked for you" },
   { to: "/app/health",         icon: "📊", label: "Health Dashboard",      desc: "Track your daily nutrition" },
   { to: "/app/meal-planner",   icon: "📋", label: "Meal Planner",          desc: "Plan your weekly meals" },
@@ -22,7 +23,7 @@ const SOCIAL = [
 ];
 
 const SETTINGS = [
-  { to: "/app/preferences",    icon: "👤", label: "Edit Profile",          desc: "Name, location, password" },
+  { to: "/app/preferences",    icon: "👤", label: "Profile & Settings",    desc: "Photo, password, account" },
   { to: "/app/preferences",    icon: "🥗", label: "Dietary Preferences",  desc: "Allergies and diet settings" },
   { to: "/app/subscription",   icon: "⭐", label: "Premium & Subscription", desc: "Upgrade to unlock AI features" },
   { to: "/app/rewards",        icon: "🎁", label: "Reward Points",        desc: "Earn and redeem loyalty points" }, 
@@ -98,7 +99,7 @@ export default function UserDashboard() {
 
       <h3 className="kk-section-heading">Social</h3>
       <div className="kk-feature-grid">
-        {SOCIAL.map((f) => (
+        {[...SOCIAL, { to: `/users/${user?.id}`, icon: "🙋", label: "My Public Profile", desc: "Your reviews, lists and followers" }].map((f) => (
           <Link key={f.to + f.label} to={f.to} className="kk-feature-link">
             <Card hover className="kk-feature-card">
               <span className="kk-feature-card__icon">{f.icon}</span>

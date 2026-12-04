@@ -19,6 +19,7 @@ const notificationSchema = new mongoose.Schema(
         "application_received", "application_approved", "application_rejected",
         "subscription_activated", "subscription_cancelled",
         "meal_planner_reminder",
+        "new_follower", "social_like", "social_comment",
         "general",
       ],
       default: "general",

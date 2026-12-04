@@ -2,7 +2,9 @@ import asyncHandler from "express-async-handler";
 import Dish from "../models/Dish.js";
 import Restaurant from "../models/Restaurant.js";
 import MealLog from "../models/MealLog.js";
+import Order from "../models/Order.js";
 import { applyDietaryFilter } from "../utils/applyDietaryFilter.js";
+import { dhakaDayStart, dhakaHour } from "../utils/dhakaTime.js";
 
 // Which dish categories suit which time of day. Soft scoring signal, not a hard filter.
 const MEAL_CATEGORIES = {
@@ -12,19 +14,17 @@ const MEAL_CATEGORIES = {
   snacks: ["appetizer", "side", "dessert", "beverage"],
 };
 
+// Meal time by the clock in Dhaka — the server runs in UTC, so
+// new Date().getHours() called 1 PM in Dhaka "breakfast".
 const currentMealTime = () => {
-  const h = new Date().getHours();
+  const h = dhakaHour();
   if (h < 11) return "breakfast";
   if (h < 16) return "lunch";
   if (h < 22) return "dinner";
   return "snacks";
 };
 
-const startOfToday = () => {
-  const d = new Date();
-  d.setUTCHours(0, 0, 0, 0);
-  return d;
-};
+const startOfToday = () => dhakaDayStart();
 
 // @desc   Personalized dish recommendations (M2-2)
 // @route  GET /api/recommendations
@@ -62,6 +62,21 @@ export const getRecommendations = asyncHandler(async (req, res) => {
   // 3) Safety + dietary filter (HARD) — reuse Mostahid's util
   const { visible } = applyDietaryFilter(candidates, user);
 
+  // 3b) Order history (spec: "based on their previous order history") —
+  // dishes and restaurants this user has ordered from before
+  const history = await Order.aggregate([
+    { $match: { user: user._id, type: "order", status: { $in: ["approved", "completed"] } } },
+    { $unwind: "$items" },
+    { $group: { _id: { dish: "$items.dish", restaurant: "$restaurant" }, qty: { $sum: "$items.quantity" } } },
+  ]);
+  const orderedDish = new Map();
+  const orderedRestaurant = new Map();
+  for (const h of history) {
+    orderedDish.set(String(h._id.dish), (orderedDish.get(String(h._id.dish)) || 0) + h.qty);
+    const r = String(h._id.restaurant);
+    orderedRestaurant.set(r, (orderedRestaurant.get(r) || 0) + h.qty);
+  }
+
   // 4) Budget (HARD, only if provided)
   const affordable = Number.isNaN(maxPrice)
     ? visible
@@ -94,7 +109,14 @@ export const getRecommendations = asyncHandler(async (req, res) => {
 
     if ((user.dietaryPreferences || []).length) reasons.push("Matches your diet");
 
-    // TODO (after M3-4 Order & Booking): add order-history boost here.
+    const timesOrdered = orderedDish.get(String(dish._id)) || 0;
+    if (timesOrdered > 0) {
+      score += Math.min(15, 5 + timesOrdered * 2);
+      reasons.unshift(`You've ordered this ${timesOrdered}×`);
+    } else if (orderedRestaurant.has(String(dish.restaurant?._id))) {
+      score += 6;
+      reasons.push("From a restaurant you like");
+    }
 
     return { dish, score, reasons };
   });

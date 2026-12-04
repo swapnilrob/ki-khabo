@@ -22,3 +22,6 @@ export const updateDish = (id, payload) =>
 
 export const deleteDish = (id) =>
   api.delete(`/dishes/${id}`).then((r) => r.data);
+// "For you" strip on the restaurant page (order again + suggestions)
+export const fetchForYou = (restaurantId) =>
+  api.get(`/dishes/restaurant/${restaurantId}/for-you`).then((r) => r.data);

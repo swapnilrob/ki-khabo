@@ -24,6 +24,10 @@ const restaurantSchema = new mongoose.Schema(
     openingHours: { type: String, default: "" },
     priceRange: { type: String, enum: ["$", "$$", "$$$"], default: "$$" },
 
+    // Featured picture shown on Discover cards and the restaurant page
+    // ("/api/images/<id>", uploaded by the owner)
+    coverImage: { type: String, default: "" },
+
     // Admin verification — Common Workflow 2
     status: {
       type: String,

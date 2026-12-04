@@ -5,8 +5,12 @@ import Settings from "../models/Settings.js";
 import notify from "../utils/notify.js";
 import { applicationDecisionEmail } from "../utils/emailTemplates.js";
 import Review from "../models/Review.js";
+import { deleteSocialFor } from "../utils/socialEngagement.js";
+import { reversePoints } from "./rewardController.js";
 import Dish from "../models/Dish.js";
 import Order from "../models/Order.js";
+import Subscription from "../models/Subscription.js";
+import { dhakaDateStr, dhakaDayStart, addDays } from "../utils/dhakaTime.js";
 
 
 // @desc   Platform overview stats
@@ -19,7 +23,11 @@ export const getStats = asyncHandler(async (req, res) => {
       Restaurant.countDocuments({ status: "pending" }),
       Restaurant.countDocuments({ status: "approved" }),
       Restaurant.countDocuments({ status: "rejected" }),
-      User.countDocuments({ isPremium: true }),
+      // An expired subscription isn't a premium subscriber
+      User.countDocuments({
+        isPremium: true,
+        $or: [{ premiumExpiry: null }, { premiumExpiry: { $gt: new Date() } }],
+      }),
     ]);
 
   res.json({
@@ -31,6 +39,94 @@ export const getStats = asyncHandler(async (req, res) => {
       pendingRestaurants: pending,
       approvedRestaurants: approved,
       rejectedRestaurants: rejected,
+    },
+  });
+});
+
+// Same rule as the owner analytics (M3-3): approved + completed food orders
+const REVENUE_STATUSES = ["approved", "completed"];
+const RANGE_DAYS = [7, 30, 90];
+
+// @desc   Daily charts — orders, revenue and new sign-ups per Dhaka day
+// @route  GET /api/admin/stats/timeseries?days=30
+export const getTimeseries = asyncHandler(async (req, res) => {
+  const days = RANGE_DAYS.includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const today = dhakaDateStr();
+  const firstDay = addDays(today, -(days - 1));
+  const since = dhakaDayStart(firstDay);
+  // Group by calendar day in Bangladesh, not UTC
+  const dayKey = { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "Asia/Dhaka" } };
+
+  const [orders, users, subs] = await Promise.all([
+    Order.aggregate([
+      { $match: { createdAt: { $gte: since } } },
+      {
+        $group: {
+          _id: dayKey,
+          orders: { $sum: { $cond: [{ $eq: ["$type", "order"] }, 1, 0] } },
+          reservations: { $sum: { $cond: [{ $eq: ["$type", "reservation"] }, 1, 0] } },
+          revenue: {
+            $sum: {
+              $cond: [
+                { $and: [{ $eq: ["$type", "order"] }, { $in: ["$status", REVENUE_STATUSES] }] },
+                "$totalAmount",
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ]),
+    User.aggregate([
+      { $match: { createdAt: { $gte: since }, role: { $in: ["user", "owner"] } } },
+      {
+        $group: {
+          _id: dayKey,
+          users: { $sum: { $cond: [{ $eq: ["$role", "user"] }, 1, 0] } },
+          owners: { $sum: { $cond: [{ $eq: ["$role", "owner"] }, 1, 0] } },
+        },
+      },
+    ]),
+    Subscription.aggregate([
+      { $match: { createdAt: { $gte: since } } },
+      { $group: { _id: dayKey, subscriptionRevenue: { $sum: "$amount" } } },
+    ]),
+  ]);
+
+  const byDay = (rows) => new Map(rows.map((r) => [r._id, r]));
+  const o = byDay(orders);
+  const u = byDay(users);
+  const sb = byDay(subs);
+
+  // Every day in the range, zeros included, so the charts have no gaps
+  const series = [];
+  for (let i = 0; i < days; i++) {
+    const date = addDays(firstDay, i);
+    series.push({
+      date,
+      orders: o.get(date)?.orders || 0,
+      reservations: o.get(date)?.reservations || 0,
+      revenue: Math.round(o.get(date)?.revenue || 0),
+      subscriptionRevenue: Math.round(sb.get(date)?.subscriptionRevenue || 0),
+      newUsers: u.get(date)?.users || 0,
+      newOwners: u.get(date)?.owners || 0,
+    });
+  }
+
+  const sum = (k) => series.reduce((s, d) => s + d[k], 0);
+  res.json({
+    success: true,
+    days,
+    from: firstDay,
+    to: today,
+    series,
+    totals: {
+      orders: sum("orders"),
+      reservations: sum("reservations"),
+      revenue: sum("revenue"),
+      subscriptionRevenue: sum("subscriptionRevenue"),
+      newUsers: sum("newUsers"),
+      newOwners: sum("newOwners"),
     },
   });
 });
@@ -74,6 +170,9 @@ export const updateRestaurantStatus = asyncHandler(async (req, res) => {
   restaurant.reviewedAt = new Date();
   await restaurant.save();
 
+  if (!restaurant.owner) {
+    return res.json({ success: true, message: `Restaurant ${status} (owner account no longer exists)`, restaurant });
+  }
   const tpl = applicationDecisionEmail(restaurant.owner.name, restaurant.businessName, status, restaurant.rejectionReason);
   notify({ userId: restaurant.owner._id, userEmail: restaurant.owner.email, type: status === "approved" ? "application_approved" : "application_rejected", title: "Restaurant " + status, message: "Your restaurant " + restaurant.businessName + " has been " + status + ".", link: "/owner", emailSubject: tpl.subject, emailHtml: tpl.html });
 
@@ -152,10 +251,19 @@ export const updateSettings = asyncHandler(async (req, res) => {
   const { monthlyPrice, yearlyPrice, pointsPerTaka, featuredRestaurants } =
     req.body;
 
+  // Bad values here break pricing/rewards maths everywhere — reject them
+  const positive = (v) => Number.isFinite(Number(v)) && Number(v) > 0;
+  if (monthlyPrice != null && !positive(monthlyPrice)) { res.status(400); throw new Error("Monthly price must be a positive number"); }
+  if (yearlyPrice != null && !positive(yearlyPrice)) { res.status(400); throw new Error("Yearly price must be a positive number"); }
+  if (pointsPerTaka != null && !(Number.isInteger(Number(pointsPerTaka)) && Number(pointsPerTaka) >= 1)) {
+    res.status(400);
+    throw new Error("Points per ৳1 must be a whole number of at least 1");
+  }
+
   const updates = { updatedBy: req.user._id };
-  if (monthlyPrice != null) updates.monthlyPrice = monthlyPrice;
-  if (yearlyPrice != null) updates.yearlyPrice = yearlyPrice;
-  if (pointsPerTaka != null) updates.pointsPerTaka = pointsPerTaka;
+  if (monthlyPrice != null) updates.monthlyPrice = Number(monthlyPrice);
+  if (yearlyPrice != null) updates.yearlyPrice = Number(yearlyPrice);
+  if (pointsPerTaka != null) updates.pointsPerTaka = Number(pointsPerTaka);
   if (featuredRestaurants) updates.featuredRestaurants = featuredRestaurants;
 
   const settings = await Settings.findOneAndUpdate(
@@ -193,9 +301,12 @@ export const removeReview = asyncHandler(async (req, res) => {
 
   const restaurantId = review.restaurant;
   await review.deleteOne();
+  await deleteSocialFor("review", review._id); // M2-4 likes & comments
+  await reversePoints(review.user, "review_written", "review_removed", review._id, "Review removed by moderator");
 
-  // Recalculate the restaurant's average rating
+  // Recalculate the stored averages
   await Review.syncRestaurantRating(restaurantId);
+  if (review.targetType === "dish") await Review.syncDishRating(review.dish);
 
   res.json({ success: true, message: "Review removed" });
 });

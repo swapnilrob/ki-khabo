@@ -1,133 +1,125 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { getMySavedDishes, getMyCollections, unsaveDish } from "../api/community";
+import { Link } from "react-router-dom";
+import { getMySavedDishes, getMyCollections, unsaveDish, apiError } from "../api/community";
+import AppLayout from "../components/AppLayout";
+import { Card, CategoryTabs } from "../components/ui";
+import "./SavedDishes.css";
+import { mediaUrl } from "../utils/media";
+
+const ALL = "All";
 
 export default function SavedDishes() {
-  const navigate = useNavigate();
   const [collections, setCollections] = useState([]);
-  const [activeCollection, setActiveCollection] = useState(null);
+  const [total, setTotal] = useState(0);
+  const [active, setActive] = useState(ALL);
   const [dishes, setDishes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  const loadCollections = () =>
-    getMyCollections().then((d) => setCollections(d.collections)).catch(() => {});
-
-  const loadDishes = (col) => {
-    setLoading(true);
-    getMySavedDishes(col)
-      .then((d) => setDishes(d.saved))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  };
+  // Collection names + counts (tab labels). "All" uses the server total so
+  // it doesn't change when a single collection is selected.
+  useEffect(() => {
+    let alive = true;
+    getMyCollections()
+      .then((d) => {
+        if (!alive) return;
+        setCollections(d.collections);
+        setTotal(d.total ?? d.collections.reduce((s, c) => s + c.count, 0));
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [refreshKey]);
 
   useEffect(() => {
-    loadCollections();
-    loadDishes(null);
-  }, []);
+    let alive = true;
+    getMySavedDishes(active === ALL ? undefined : active)
+      .then((d) => alive && setDishes(d.saved))
+      .catch((err) => alive && setError(apiError(err, "Could not load saved dishes")))
+      .finally(() => alive && setLoading(false));
+    return () => { alive = false; };
+  }, [active, refreshKey]);
 
-  const handleTabClick = (col) => {
-    setActiveCollection(col);
-    loadDishes(col);
+  const tabLabel = (name, count) => `${name} (${count})`;
+  const tabs = [tabLabel(ALL, total), ...collections.map((c) => tabLabel(c.collectionName, c.count))];
+  const activeLabel = active === ALL
+    ? tabs[0]
+    : tabLabel(active, collections.find((c) => c.collectionName === active)?.count ?? 0);
+
+  const onTab = (label) => {
+    const name = label.replace(/ \(\d+\)$/, "");
+    if (name === active) return;
+    setLoading(true);
+    setActive(name);
   };
 
   const handleUnsave = async (id) => {
+    setError("");
     try {
       await unsaveDish(id);
       setDishes((prev) => prev.filter((d) => d.id !== id));
-      loadCollections();
+      // A collection that just became empty disappears — fall back to All
+      const current = collections.find((c) => c.collectionName === active);
+      if (current && current.count <= 1) setActive(ALL);
+      setRefreshKey((k) => k + 1);
     } catch (err) {
-      alert(err.response?.data?.message || "Could not remove");
+      setError(apiError(err, "Could not remove"));
     }
   };
 
-  const pill = (active) => ({
-    padding: "6px 14px", borderRadius: 20,
-    border: active ? "none" : "1px solid #ccc",
-    background: active ? "#2563eb" : "#fff",
-    color: active ? "#fff" : "#333",
-    cursor: "pointer", fontWeight: 600, fontSize: 13,
-  });
-
   return (
-    <div style={{ padding: 24, maxWidth: 620, margin: "0 auto", fontFamily: "system-ui, sans-serif" }}>
-      {/* Back */}
-      <button onClick={() => navigate("/app")} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "#2563eb", fontWeight: 600, marginBottom: 12, padding: 0 }}>
-        ← Back to Dashboard
-      </button>
+    <AppLayout>
+      <h2 className="kk-page-title">My Saved Dishes</h2>
+      <p className="kk-page-subtitle">Dishes you've bookmarked, organised into collections</p>
 
-      <h2 style={{ marginBottom: 4 }}>My Saved Dishes</h2>
-      <p style={{ color: "#888", fontSize: 14, marginBottom: 16 }}>
-        Dishes you've bookmarked — organised into collections
-      </p>
-
-      {/* Collection tabs */}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
-        <button onClick={() => handleTabClick(null)} style={pill(activeCollection === null)}>
-          All ({dishes.length || 0})
-        </button>
-        {collections.map((c) => (
-          <button key={c.collectionName} onClick={() => handleTabClick(c.collectionName)} style={pill(activeCollection === c.collectionName)}>
-            {c.collectionName} ({c.count})
-          </button>
-        ))}
-      </div>
-
-      {/* Empty state */}
-      {!loading && dishes.length === 0 && (
-        <div style={{ textAlign: "center", padding: 40, border: "2px dashed #e5e5e5", borderRadius: 12 }}>
-          <p style={{ fontSize: 32, marginBottom: 8 }}>💾</p>
-          <p style={{ fontSize: 18, fontWeight: 600, marginBottom: 4 }}>No saved dishes yet</p>
-          <p style={{ color: "#888", marginBottom: 16 }}>
-            Browse restaurants and save dishes you'd like to try later.
-          </p>
-          <button onClick={() => navigate("/restaurants")} style={{ padding: "8px 20px", borderRadius: 8, border: "none", background: "#2563eb", color: "#fff", cursor: "pointer", fontWeight: 600 }}>
-            Browse Restaurants
-          </button>
-        </div>
+      {collections.length > 0 && (
+        <CategoryTabs items={tabs} active={activeLabel} onChange={onTab} className="kk-saved__tabs" />
       )}
 
-      {loading && <p style={{ color: "#888" }}>Loading…</p>}
+      {error && <div className="kk-error">{error}</div>}
 
-      {/* Dish cards */}
-      {dishes.map((s) => (
-        <div key={s.id} style={{ border: "1px solid #e5e5e5", borderRadius: 12, padding: 16, marginBottom: 10, background: "#fff", display: "flex", gap: 14 }}>
-          {/* Thumbnail placeholder */}
-          <div style={{ width: 64, height: 64, borderRadius: 10, background: "#f1f5f9", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, flexShrink: 0 }}>
-            {s.dish?.imageUrl
-              ? <img src={s.dish.imageUrl} alt={s.dish?.name} style={{ width: 64, height: 64, borderRadius: 10, objectFit: "cover" }} />
-              : "🍽️"}
-          </div>
+      {loading ? (
+        <p className="kk-saved__muted">Loading…</p>
+      ) : dishes.length === 0 ? (
+        <Card className="kk-saved__empty">
+          <p className="kk-saved__empty-title">No saved dishes yet</p>
+          <p>Open a restaurant and tap “♡ Save” on any dish to keep it here.</p>
+          <Link to="/restaurants" className="kk-btn kk-btn--primary kk-btn--sm">Browse restaurants</Link>
+        </Card>
+      ) : (
+        <div className="kk-saved__list">
+          {dishes.map((s) => (
+            <Card key={s.id} compact className="kk-saved__item">
+              {s.dish.imageUrl ? (
+                <img src={mediaUrl(s.dish.imageUrl)} alt={s.dish.name} className="kk-saved__img" loading="lazy" />
+              ) : (
+                <div className="kk-saved__img kk-saved__img--placeholder">🍽️</div>
+              )}
 
-          {/* Info */}
-          <div style={{ flex: 1 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start" }}>
-              <div>
-                <strong style={{ fontSize: 16 }}>{s.dish?.name || "Unknown dish"}</strong>
-                {s.dish?.price != null && (
-                  <span style={{ color: "#2563eb", fontWeight: 600, marginLeft: 8 }}>৳{s.dish.price}</span>
+              <div className="kk-saved__body">
+                <div className="kk-saved__title">
+                  <strong>{s.dish.name}</strong>
+                  {s.dish.price != null && <span className="kk-saved__price">৳{s.dish.price}</span>}
+                </div>
+                <span className="kk-saved__muted">📁 {s.collectionName}</span>
+                {s.dish.restaurant?.id && (
+                  <Link to={`/restaurant/${s.dish.restaurant.id}`} className="kk-saved__link">
+                    {s.dish.restaurant.businessName || "View restaurant"} →
+                  </Link>
                 )}
               </div>
-              <button onClick={() => handleUnsave(s.id)} title="Remove from saved" style={{ background: "none", border: "none", cursor: "pointer", fontSize: 18, color: "#ccc" }}>
+
+              <button
+                className="kk-btn kk-btn--ghost kk-btn--sm"
+                onClick={() => handleUnsave(s.id)}
+                aria-label={`Remove ${s.dish.name} from ${s.collectionName}`}
+              >
                 ✕
               </button>
-            </div>
-
-            <p style={{ margin: "4px 0", fontSize: 13, color: "#888" }}>
-              📁 {s.collectionName}
-            </p>
-
-            {/* Restaurant link */}
-            {s.dish?.restaurant && (
-              <button
-                onClick={() => navigate(`/restaurant/${s.dish.restaurant}`)}
-                style={{ background: "none", border: "none", cursor: "pointer", color: "#2563eb", fontSize: 13, padding: 0, marginTop: 4, fontWeight: 600 }}
-              >
-                View restaurant →
-              </button>
-            )}
-          </div>
+            </Card>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+    </AppLayout>
   );
-} 
+}

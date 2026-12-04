@@ -1,0 +1,13 @@
+/* Restaurant focus chip — shown when the assistant is opened from a
+   restaurant page ("Ask AI what to order") */
+.kk-ai-focus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kk-space-2);
+  padding: var(--kk-space-2) var(--kk-space-4);
+  border-top: 1px solid var(--kk-border-light);
+  background: var(--kk-orange-pale);
+  font-size: 13px;
+  color: var(--kk-text-secondary);
+}

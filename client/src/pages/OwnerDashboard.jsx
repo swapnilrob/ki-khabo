@@ -1,11 +1,37 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { fetchMyRestaurant, updateMyCover } from "../api/restaurants";
+import ImageUpload from "../components/ImageUpload";
 import AppLayout from "../components/AppLayout";
 import { Card, Badge } from "../components/ui";
 import "./OwnerDashboard.css";
 
 export default function OwnerDashboard() {
   const { user, restaurant } = useAuth();
+  const [cover, setCover] = useState({ url: "", loaded: false });
+  const [coverMsg, setCoverMsg] = useState({ text: "", type: "" });
+
+  useEffect(() => {
+    let alive = true;
+    fetchMyRestaurant()
+      .then((d) => alive && setCover({ url: d.restaurant?.coverImage || "", loaded: true }))
+      .catch(() => alive && setCover((c) => ({ ...c, loaded: true })));
+    return () => { alive = false; };
+  }, []);
+
+  // Saved as soon as it's uploaded (or removed)
+  const saveCover = async (url) => {
+    const before = cover.url;
+    setCover({ url, loaded: true });
+    try {
+      await updateMyCover(url);
+      setCoverMsg({ text: url ? "Picture saved — customers now see it on Discover and your page." : "Picture removed.", type: "success" });
+    } catch (err) {
+      setCover({ url: before, loaded: true });
+      setCoverMsg({ text: err.response?.data?.message || "Could not save the picture", type: "error" });
+    }
+  };
 
   const statusVariant =
     restaurant?.status === "approved" ? "success" :
@@ -49,6 +75,15 @@ export default function OwnerDashboard() {
           </Badge>
         </div>
       </Card>
+
+      {cover.loaded && restaurant && (
+        <Card className="kk-owner-cover">
+          <h3 className="kk-section-title">Restaurant picture</h3>
+          <p className="kk-owner-info__sub">Your featured picture on Discover, the restaurant list and your restaurant page. A wide photo of your food or dining room works best.</p>
+          <ImageUpload kind="restaurant" shape="wide" label="Picture" emptyText="No picture yet — restaurants with a photo stand out" value={cover.url} onChange={saveCover} />
+          {coverMsg.text && <div className={coverMsg.type === "error" ? "kk-error" : "kk-owner-cover__ok"}>{coverMsg.text}</div>}
+        </Card>
+      )}
 
       {restaurant?.status === "approved" && (
         <div className="kk-owner-grid">

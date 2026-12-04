@@ -7,9 +7,12 @@ import {
   Pin,
   InfoWindow,
 } from "@vis.gl/react-google-maps";
-import StarRating from "./StarRating";
+import { StarRating } from "./ui";
 
 const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+
+// Pin colours are the design tokens' values (--kk-orange, --kk-blue); the
+// Maps API needs literal colours, not CSS variables.
 
 // Fallback centre = Dhaka, used when we have no user location and no markers.
 const DHAKA = { lat: 23.7806, lng: 90.4193 };
@@ -27,9 +30,9 @@ export default function RestaurantMap({ restaurants = [], userCoords = null }) {
 
   if (!API_KEY) {
     return (
-      <div className="map-missing-key">
+      <div className="kk-map__missing">
         <p>🗺️ Map needs a Google Maps API key.</p>
-        <p style={{ fontSize: 13, color: "#666" }}>
+        <p>
           Add <code>VITE_GOOGLE_MAPS_API_KEY</code> to <code>client/.env</code>,
           then restart <code>npm run dev</code>.
         </p>
@@ -46,7 +49,7 @@ export default function RestaurantMap({ restaurants = [], userCoords = null }) {
   const center = userCoords || pins[0]?.pos || DHAKA;
 
   return (
-    <div className="map-wrap">
+    <div className="kk-map">
       <APIProvider apiKey={API_KEY}>
         <Map
           defaultCenter={center}
@@ -59,7 +62,7 @@ export default function RestaurantMap({ restaurants = [], userCoords = null }) {
           {/* The user's own position (blue pin) */}
           {userCoords && (
             <AdvancedMarker position={userCoords} title="You are here">
-              <Pin background="#1a73e8" borderColor="#0b4fa0" glyphColor="#fff" />
+              <Pin background="#3B82F6" borderColor="#1A1A1A" glyphColor="#FFFFFF" />
             </AdvancedMarker>
           )}
 
@@ -70,7 +73,7 @@ export default function RestaurantMap({ restaurants = [], userCoords = null }) {
               position={pos}
               onClick={() => setOpenId(r._id)}
             >
-              <Pin background="#d64545" borderColor="#8f2b2b" glyphColor="#fff" />
+              <Pin background="#E8913A" borderColor="#D07E2E" glyphColor="#FFFFFF" />
             </AdvancedMarker>
           ))}
 
@@ -82,22 +85,18 @@ export default function RestaurantMap({ restaurants = [], userCoords = null }) {
                 position={pos}
                 onCloseClick={() => setOpenId(null)}
               >
-                <div style={{ minWidth: 160 }}>
-                  <div style={{ fontWeight: 700, marginBottom: 2 }}>
-                    {r.businessName}
-                  </div>
-                  <div style={{ fontSize: 12, color: "#666", marginBottom: 4 }}>
+                <div className="kk-map__info">
+                  <div className="kk-map__info-name">{r.businessName}</div>
+                  <div className="kk-map__info-meta">
                     {r.city} · {r.priceRange}
                   </div>
-                  <StarRating value={r.averageRating} size={13} />
+                  {r.averageRating > 0 && <StarRating value={r.averageRating} count={r.totalReviews} size="sm" />}
                   {typeof r.distance === "number" && (
-                    <div style={{ fontSize: 12, color: "#1a56db", marginTop: 4 }}>
+                    <div className="kk-map__info-distance">
                       {(r.distance / 1000).toFixed(1)} km away
                     </div>
                   )}
-                  <div style={{ marginTop: 6 }}>
-                    <Link to={`/restaurant/${r._id}`}>View menu →</Link>
-                  </div>
+                  <Link to={`/restaurant/${r._id}`} className="kk-map__info-link">View menu →</Link>
                 </div>
               </InfoWindow>
             ) : null

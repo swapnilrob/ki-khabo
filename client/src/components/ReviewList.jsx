@@ -1,7 +1,10 @@
 import StarRating from "./StarRating";
+import Avatar from "./social/Avatar";
+import PhotoStrip from "./PhotoStrip";
+import "./Reviews.css";
 
 /**
- * ReviewList — displays reviews + an aggregate header.
+ * ReviewList — displays reviews (with photos) + an aggregate header.
  *
  * Props:
  *   reviews   array    the review objects to render
@@ -11,68 +14,38 @@ import StarRating from "./StarRating";
  */
 export default function ReviewList({ reviews = [], average, count, title = "Reviews" }) {
   return (
-    <div style={{ maxWidth: 560 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          marginBottom: 14,
-        }}
-      >
-        <h3 style={{ margin: 0 }}>{title}</h3>
+    <div className="kk-review-list">
+      <div className="kk-review-list__head">
+        <h3 className="kk-section-title">{title}</h3>
         {average != null && (
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span className="kk-review-list__avg">
             <StarRating value={average} size={18} />
-            <strong>{average.toFixed(1)}</strong>
-            <span style={{ color: "#888", fontSize: 14 }}>
-              ({count ?? reviews.length})
-            </span>
+            <strong>{Number(average).toFixed(1)}</strong>
+            <span className="kk-review-list__muted">({count ?? reviews.length})</span>
           </span>
         )}
       </div>
 
       {reviews.length === 0 ? (
-        <p style={{ color: "#888" }}>No reviews yet. Be the first to review!</p>
+        <p className="kk-review-list__muted">No reviews yet. Be the first to review!</p>
       ) : (
         reviews.map((r) => (
-          <div
-            key={r.id}
-            style={{
-              borderBottom: "1px solid #eee",
-              padding: "12px 0",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <StarRating value={r.rating} size={16} />
+          <div key={r.id} className="kk-review-list__item">
+            <div className="kk-review-list__meta">
+              <Avatar name={r.user?.name || "?"} src={r.user?.avatarUrl} userId={r.user?.id} size="sm" />
               <strong>{r.user?.name || "Anonymous"}</strong>
-              <span style={{ color: "#aaa", fontSize: 13 }}>
-                {new Date(r.createdAt).toLocaleDateString()}
-              </span>
+              <StarRating value={r.rating} size={15} />
+              <span className="kk-review-list__date">{new Date(r.createdAt).toLocaleDateString()}</span>
             </div>
 
-            {r.comment && (
-              <p style={{ margin: "6px 0 0", color: "#333" }}>{r.comment}</p>
-            )}
+            {r.comment && <p className="kk-review-list__comment">{r.comment}</p>}
+            <PhotoStrip photos={r.photos} alt={`Photo from ${r.user?.name || "a reviewer"}`} />
 
             {/* Owner's public reply, if present */}
             {r.ownerResponse && (
-              <div
-                style={{
-                  marginTop: 8,
-                  marginLeft: 16,
-                  padding: "8px 12px",
-                  background: "#f6f8fa",
-                  borderLeft: "3px solid #2563eb",
-                  borderRadius: 4,
-                }}
-              >
-                <span style={{ fontSize: 13, fontWeight: 600, color: "#2563eb" }}>
-                  Owner's response
-                </span>
-                <p style={{ margin: "4px 0 0", color: "#444", fontSize: 14 }}>
-                  {r.ownerResponse.text}
-                </p>
+              <div className="kk-review-list__reply">
+                <span className="kk-review-list__reply-label">Owner's response</span>
+                <p>{r.ownerResponse.text}</p>
               </div>
             )}
           </div>
@@ -80,4 +53,4 @@ export default function ReviewList({ reviews = [], average, count, title = "Revi
       )}
     </div>
   );
-}   
+}

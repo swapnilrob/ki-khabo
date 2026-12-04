@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import MealLog from "../models/MealLog.js";
 import Dish from "../models/Dish.js";
 import User from "../models/User.js";
+import { dhakaDateStr, dhakaDayRange, dhakaDayStart, addDays } from "../utils/dhakaTime.js";
 
 // M2-1 — Nutritional Tracking & Health Dashboard (Mostahid)
 //
@@ -21,16 +22,10 @@ const sumMacros = (logs) =>
     return totals;
   }, zeroTotals());
 
-// "YYYY-MM-DD" -> [startOfDayUTC, endOfDayUTC). Defaults to today (UTC).
-// Note: dates are treated as UTC calendar days for simplicity — good enough
-// for a class project, but a production app would use the user's timezone.
-const dayRange = (dateStr) => {
-  const start = dateStr ? new Date(`${dateStr}T00:00:00.000Z`) : new Date();
-  if (!dateStr) start.setUTCHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setUTCDate(end.getUTCDate() + 1);
-  return [start, end];
-};
+// "YYYY-MM-DD" -> [start, end) of that calendar day in Bangladesh time
+// (Asia/Dhaka). Defaults to today. Previously UTC days were used, which made
+// "today" start at 6 AM in Dhaka.
+const dayRange = (dateStr) => dhakaDayRange(dateStr);
 
 // ─────────────────────────────────────────────────────────────
 // MEAL LOGGING
@@ -40,7 +35,8 @@ const dayRange = (dateStr) => {
 // @route  POST /api/nutrition/log
 // @access Private/User
 export const logMeal = asyncHandler(async (req, res) => {
-  const { dishId, servings = 1, restaurantId } = req.body;
+  const { dishId } = req.body;
+  const servings = Number(req.body.servings ?? 1);
 
   if (!dishId) {
     res.status(400);
@@ -50,9 +46,9 @@ export const logMeal = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error("Invalid dish id");
   }
-  if (servings <= 0) {
+  if (!Number.isFinite(servings) || servings <= 0 || servings > 20) {
     res.status(400);
-    throw new Error("Servings must be greater than 0");
+    throw new Error("Servings must be a number between 0 and 20");
   }
 
   const dish = await Dish.findById(dishId);
@@ -71,7 +67,7 @@ export const logMeal = asyncHandler(async (req, res) => {
   const log = await MealLog.create({
     user: req.user._id,
     dish: dish._id,
-    restaurant: restaurantId || dish.restaurant,
+    restaurant: dish.restaurant, // never trust a client-sent restaurant id
     dishName: dish.name,
     servings,
     nutrition,
@@ -91,7 +87,7 @@ export const getMealLogs = asyncHandler(async (req, res) => {
     loggedAt: { $gte: start, $lt: end },
   }).sort({ loggedAt: -1 });
 
-  res.json({ success: true, date: start.toISOString().slice(0, 10), logs });
+  res.json({ success: true, date: dhakaDateStr(start), logs });
 });
 
 // @desc   Remove a logged meal (fix a mis-log)
@@ -134,7 +130,7 @@ export const getDailySummary = asyncHandler(async (req, res) => {
 
   res.json({
     success: true,
-    date: start.toISOString().slice(0, 10),
+    date: dhakaDateStr(start),
     goal,
     totals,
     remaining: Math.max(goal - totals.calories, 0),
@@ -147,15 +143,10 @@ export const getDailySummary = asyncHandler(async (req, res) => {
 // @route  GET /api/nutrition/summary/weekly?end=YYYY-MM-DD
 // @access Private/User
 export const getWeeklySummary = asyncHandler(async (req, res) => {
-  const endDateStr = req.query.end;
-  const endDay = endDateStr ? new Date(`${endDateStr}T00:00:00.000Z`) : new Date();
-  if (!endDateStr) endDay.setUTCHours(0, 0, 0, 0);
-
-  const startDay = new Date(endDay);
-  startDay.setUTCDate(startDay.getUTCDate() - 6); // 7-day window, inclusive of endDay
-
-  const rangeEnd = new Date(endDay);
-  rangeEnd.setUTCDate(rangeEnd.getUTCDate() + 1);
+  const endKey = dhakaDateStr(dhakaDayStart(req.query.end)); // validated, defaults to today
+  const startKey = addDays(endKey, -6); // 7-day window, inclusive of the end day
+  const startDay = dhakaDayStart(startKey);
+  const rangeEnd = dhakaDayStart(addDays(endKey, 1));
 
   const logs = await MealLog.find({
     user: req.user._id,
@@ -165,13 +156,11 @@ export const getWeeklySummary = asyncHandler(async (req, res) => {
   // Bucket into 7 calendar days, zero-filled, so the chart never has gaps
   const days = [];
   for (let i = 0; i < 7; i++) {
-    const d = new Date(startDay);
-    d.setUTCDate(d.getUTCDate() + i);
-    days.push({ date: d.toISOString().slice(0, 10), ...zeroTotals(), mealCount: 0 });
+    days.push({ date: addDays(startKey, i), ...zeroTotals(), mealCount: 0 });
   }
 
   logs.forEach((log) => {
-    const key = log.loggedAt.toISOString().slice(0, 10);
+    const key = dhakaDateStr(log.loggedAt);
     const bucket = days.find((d) => d.date === key);
     if (!bucket) return;
     MACROS.forEach((m) => {
@@ -190,14 +179,13 @@ export const getWeeklySummary = asyncHandler(async (req, res) => {
 // @access Private/User
 export const getMonthSummary = asyncHandler(async (req, res) => {
   const monthStr = req.query.month;
-  const now = new Date();
+  const [ty, tm] = dhakaDateStr().split("-").map(Number);
   const [y, m] =
-    monthStr && /^\d{4}-\d{2}$/.test(monthStr)
-      ? monthStr.split("-").map(Number)
-      : [now.getUTCFullYear(), now.getUTCMonth() + 1];
+    monthStr && /^\d{4}-\d{2}$/.test(monthStr) ? monthStr.split("-").map(Number) : [ty, tm];
 
-  const start = new Date(Date.UTC(y, m - 1, 1));
-  const end = new Date(Date.UTC(y, m, 1)); // first day of next month
+  const pad = (n) => String(n).padStart(2, "0");
+  const start = dhakaDayStart(`${y}-${pad(m)}-01`);
+  const end = dhakaDayStart(m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`); // first day of next month
 
   const logs = await MealLog.find({
     user: req.user._id,
@@ -206,7 +194,7 @@ export const getMonthSummary = asyncHandler(async (req, res) => {
 
   const byDate = {};
   logs.forEach((log) => {
-    const key = log.loggedAt.toISOString().slice(0, 10);
+    const key = dhakaDateStr(log.loggedAt);
     if (!byDate[key]) byDate[key] = { date: key, calories: 0, mealCount: 0 };
     byDate[key].calories += log.nutrition?.calories || 0;
     byDate[key].mealCount += 1;
@@ -235,9 +223,9 @@ export const getGoal = asyncHandler(async (req, res) => {
 // @route  PUT /api/nutrition/goal
 // @access Private/User
 export const updateGoal = asyncHandler(async (req, res) => {
-  const { dailyCalorieGoal } = req.body;
+  const dailyCalorieGoal = Number(req.body.dailyCalorieGoal);
 
-  if (!dailyCalorieGoal || dailyCalorieGoal < 800 || dailyCalorieGoal > 8000) {
+  if (!Number.isFinite(dailyCalorieGoal) || dailyCalorieGoal < 800 || dailyCalorieGoal > 8000) {
     res.status(400);
     throw new Error("Daily calorie goal must be between 800 and 8000");
   }

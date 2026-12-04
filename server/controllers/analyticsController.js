@@ -4,6 +4,17 @@ import Review from "../models/Review.js";
 import Restaurant from "../models/Restaurant.js";
 import Order from "../models/Order.js";
 
+// ─────────────────────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────────────────────
+
+const TZ = "Asia/Dhaka";
+const TZ_OFFSET = "+06:00";
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const REVENUE_STATUSES = ["approved", "completed"];
+const CATEGORIES = ["appetizer", "main", "dessert", "beverage", "side", "combo"];
+
 const getOwnedRestaurant = async (userId, res) => {
   const restaurant = await Restaurant.findOne({ owner: userId });
   if (!restaurant) {
@@ -12,6 +23,72 @@ const getOwnedRestaurant = async (userId, res) => {
   }
   return restaurant;
 };
+
+// ?from=YYYY-MM-DD&to=YYYY-MM-DD (both optional, both inclusive, Dhaka days)
+// Returns a Mongo filter on createdAt plus the parsed dates.
+const parseRange = (req, res) => {
+  const { from, to } = req.query;
+  const createdAt = {};
+
+  const parseDay = (value, label, endOfDay) => {
+    if (!DATE_RE.test(value)) {
+      res.status(400);
+      throw new Error(`Invalid '${label}' date — use YYYY-MM-DD`);
+    }
+    const d = new Date(`${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}${TZ_OFFSET}`);
+    if (Number.isNaN(d.getTime())) {
+      res.status(400);
+      throw new Error(`Invalid '${label}' date`);
+    }
+    return d;
+  };
+
+  if (from) createdAt.$gte = parseDay(from, "from", false);
+  if (to) createdAt.$lte = parseDay(to, "to", true);
+
+  if (createdAt.$gte && createdAt.$lte && createdAt.$gte > createdAt.$lte) {
+    res.status(400);
+    throw new Error("'from' must be on or before 'to'");
+  }
+
+  return {
+    match: Object.keys(createdAt).length ? { createdAt } : {},
+    start: createdAt.$gte || null,
+    end: createdAt.$lte || null,
+  };
+};
+
+// Daily points for ranges up to ~2 months, monthly points otherwise
+const pickBucket = ({ start, end }) => {
+  if (start && end && end - start <= 62 * DAY_MS) return "day";
+  return "month";
+};
+
+const periodExpr = (bucket) => ({
+  $dateToString: {
+    format: bucket === "day" ? "%Y-%m-%d" : "%Y-%m",
+    date: "$createdAt",
+    timezone: TZ,
+  },
+});
+
+// Joins each order item to its Dish so we know its category
+const lookupDishStages = () => [
+  { $unwind: "$items" },
+  {
+    $lookup: {
+      from: Dish.collection.name,
+      localField: "items.dish",
+      foreignField: "_id",
+      as: "dishDoc",
+    },
+  },
+  { $unwind: { path: "$dishDoc", preserveNullAndEmptyArrays: true } },
+];
+
+// ─────────────────────────────────────────────────────────────
+// Menu (current state — not date-filtered)
+// ─────────────────────────────────────────────────────────────
 
 // @desc   Menu overview stats
 // @route  GET /api/analytics/menu-overview
@@ -67,98 +144,92 @@ export const getMenuOverview = asyncHandler(async (req, res) => {
   });
 });
 
-// @desc   Top-rated and most-reviewed dishes
+// @desc   Top-rated and most-reviewed dishes (all time)
 // @route  GET /api/analytics/dish-rankings
 // @access Private/Owner
 export const getDishRankings = asyncHandler(async (req, res) => {
   const restaurant = await getOwnedRestaurant(req.user._id, res);
   const dishes = await Dish.find({ restaurant: restaurant._id });
 
-  const dishesWithRatings = await Promise.all(
-    dishes.map(async (d) => {
-      const rating = await Review.getDishRating(d._id);
-      return {
-        id: d._id,
-        name: d.name,
-        category: d.category,
-        price: d.price,
-        calories: d.nutrition?.calories || 0,
-        isAvailable: d.isAvailable,
-        averageRating: rating.average,
-        totalReviews: rating.count,
-      };
-    })
-  );
+  // One aggregation for all dish ratings instead of one query per dish
+  const ratings = await Review.aggregate([
+    { $match: { targetType: "dish", dish: { $in: dishes.map((d) => d._id) } } },
+    { $group: { _id: "$dish", avg: { $avg: "$rating" }, count: { $sum: 1 } } },
+  ]);
+  const ratingMap = new Map(ratings.map((r) => [r._id.toString(), r]));
 
-  const topRated = [...dishesWithRatings]
-    .filter((d) => d.totalReviews > 0)
-    .sort((a, b) => b.averageRating - a.averageRating)
-    .slice(0, 10);
+  const dishesWithRatings = dishes.map((d) => {
+    const r = ratingMap.get(d._id.toString());
+    return {
+      id: d._id,
+      name: d.name,
+      category: d.category,
+      price: d.price,
+      calories: d.nutrition?.calories || 0,
+      isAvailable: d.isAvailable,
+      averageRating: r ? Math.round(r.avg * 10) / 10 : 0,
+      totalReviews: r ? r.count : 0,
+    };
+  });
 
-  const mostReviewed = [...dishesWithRatings]
-    .filter((d) => d.totalReviews > 0)
-    .sort((a, b) => b.totalReviews - a.totalReviews)
-    .slice(0, 10);
-
-  const lowestRated = [...dishesWithRatings]
-    .filter((d) => d.totalReviews > 0)
-    .sort((a, b) => a.averageRating - b.averageRating)
-    .slice(0, 5);
+  const reviewed = dishesWithRatings.filter((d) => d.totalReviews > 0);
 
   res.json({
     success: true,
-    rankings: { topRated, mostReviewed, lowestRated },
+    rankings: {
+      topRated: [...reviewed].sort((a, b) => b.averageRating - a.averageRating).slice(0, 10),
+      mostReviewed: [...reviewed].sort((a, b) => b.totalReviews - a.totalReviews).slice(0, 10),
+      lowestRated: [...reviewed].sort((a, b) => a.averageRating - b.averageRating).slice(0, 5),
+    },
   });
 });
 
-// @desc   Rating trend over time (monthly averages)
-// @route  GET /api/analytics/rating-trend
+// ─────────────────────────────────────────────────────────────
+// Reviews (date-filtered)
+// ─────────────────────────────────────────────────────────────
+
+// @desc   Restaurant rating over time
+// @route  GET /api/analytics/rating-trend?from&to
 // @access Private/Owner
 export const getRatingTrend = asyncHandler(async (req, res) => {
   const restaurant = await getOwnedRestaurant(req.user._id, res);
+  const range = parseRange(req, res);
+  const bucket = pickBucket(range);
 
   const trend = await Review.aggregate([
-    {
-      $match: {
-        restaurant: restaurant._id,
-        targetType: "restaurant",
-      },
-    },
+    { $match: { restaurant: restaurant._id, targetType: "restaurant", ...range.match } },
     {
       $group: {
-        _id: {
-          year: { $year: "$createdAt" },
-          month: { $month: "$createdAt" },
-        },
+        _id: periodExpr(bucket),
         avgRating: { $avg: "$rating" },
         count: { $sum: 1 },
       },
     },
-    { $sort: { "_id.year": 1, "_id.month": 1 } },
+    { $sort: { _id: 1 } },
   ]);
 
-  const formatted = trend.map((t) => ({
-    month: t._id.year + "-" + String(t._id.month).padStart(2, "0"),
-    avgRating: Math.round(t.avgRating * 10) / 10,
-    reviewCount: t.count,
-  }));
-
-  res.json({ success: true, trend: formatted });
+  res.json({
+    success: true,
+    bucket,
+    trend: trend.map((t) => ({
+      period: t._id,
+      avgRating: Math.round(t.avgRating * 10) / 10,
+      reviewCount: t.count,
+    })),
+  });
 });
 
 // @desc   Review summary stats
-// @route  GET /api/analytics/review-summary
+// @route  GET /api/analytics/review-summary?from&to
 // @access Private/Owner
 export const getReviewSummary = asyncHandler(async (req, res) => {
   const restaurant = await getOwnedRestaurant(req.user._id, res);
+  const range = parseRange(req, res);
 
-  const reviews = await Review.find({ restaurant: restaurant._id });
+  const reviews = await Review.find({ restaurant: restaurant._id, ...range.match });
 
   const total = reviews.length;
   const withResponse = reviews.filter((r) => r.ownerResponse?.text).length;
-  const withoutResponse = total - withResponse;
-  const restaurantReviews = reviews.filter((r) => r.targetType === "restaurant");
-  const dishReviews = reviews.filter((r) => r.targetType === "dish");
 
   const starDist = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   reviews.forEach((r) => {
@@ -174,62 +245,72 @@ export const getReviewSummary = asyncHandler(async (req, res) => {
     summary: {
       totalReviews: total,
       avgRating,
-      restaurantReviews: restaurantReviews.length,
-      dishReviews: dishReviews.length,
+      restaurantReviews: reviews.filter((r) => r.targetType === "restaurant").length,
+      dishReviews: reviews.filter((r) => r.targetType === "dish").length,
       responded: withResponse,
-      awaitingResponse: withoutResponse,
+      awaitingResponse: total - withResponse,
       starDistribution: starDist,
     },
   });
 });
 
+// ─────────────────────────────────────────────────────────────
+// Orders & revenue (date-filtered)
+// Revenue = orders with status approved or completed.
+// ─────────────────────────────────────────────────────────────
+
 // @desc   Order overview — totals, revenue, status breakdown
-// @route  GET /api/analytics/order-overview
+// @route  GET /api/analytics/order-overview?from&to
 // @access Private/Owner
 export const getOrderOverview = asyncHandler(async (req, res) => {
   const restaurant = await getOwnedRestaurant(req.user._id, res);
-  const orders = await Order.find({ restaurant: restaurant._id });
+  const range = parseRange(req, res);
+  const orders = await Order.find({ restaurant: restaurant._id, ...range.match });
 
-  const totalOrders = orders.filter((o) => o.type === "order").length;
-  const totalReservations = orders.filter((o) => o.type === "reservation").length;
-  const totalRevenue = orders
-    .filter((o) => o.type === "order" && (o.status === "completed" || o.status === "approved"))
-    .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+  const foodOrders = orders.filter((o) => o.type === "order");
+  const revenueOrders = foodOrders.filter((o) => REVENUE_STATUSES.includes(o.status));
+  const totalRevenue = revenueOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
 
   const statusBreakdown = {};
   orders.forEach((o) => {
     statusBreakdown[o.status] = (statusBreakdown[o.status] || 0) + 1;
   });
 
-  const avgOrderValue = totalOrders > 0
-    ? Math.round(orders.filter((o) => o.type === "order").reduce((s, o) => s + (o.totalAmount || 0), 0) / totalOrders)
-    : 0;
-
   res.json({
     success: true,
     orderOverview: {
-      totalOrders,
-      totalReservations,
+      totalOrders: foodOrders.length,
+      totalReservations: orders.filter((o) => o.type === "reservation").length,
       totalRevenue,
-      avgOrderValue,
+      // average of orders that actually earned money (not rejected/cancelled)
+      avgOrderValue: revenueOrders.length > 0 ? Math.round(totalRevenue / revenueOrders.length) : 0,
       statusBreakdown,
     },
   });
 });
 
-// @desc   Best-selling dishes by order quantity
-// @route  GET /api/analytics/best-sellers
+// @desc   Best-selling dishes by quantity
+// @route  GET /api/analytics/best-sellers?from&to
 // @access Private/Owner
 export const getBestSellers = asyncHandler(async (req, res) => {
   const restaurant = await getOwnedRestaurant(req.user._id, res);
+  const range = parseRange(req, res);
 
   const result = await Order.aggregate([
-    { $match: { restaurant: restaurant._id, type: "order", status: { $in: ["approved", "completed"] } } },
-    { $unwind: "$items" },
+    {
+      $match: {
+        restaurant: restaurant._id,
+        type: "order",
+        status: { $in: REVENUE_STATUSES },
+        ...range.match,
+      },
+    },
+    ...lookupDishStages(),
     {
       $group: {
         _id: "$items.dish",
         name: { $first: "$items.name" },
+        category: { $first: { $ifNull: ["$dishDoc.category", "removed"] } },
         totalQuantity: { $sum: "$items.quantity" },
         totalRevenue: { $sum: { $multiply: ["$items.price", "$items.quantity"] } },
         orderCount: { $sum: 1 },
@@ -242,29 +323,114 @@ export const getBestSellers = asyncHandler(async (req, res) => {
   res.json({ success: true, bestSellers: result });
 });
 
-// @desc   Revenue trend over time (monthly)
-// @route  GET /api/analytics/revenue-trend
+// @desc   Revenue over time — all dishes, or one menu category
+// @route  GET /api/analytics/revenue-trend?from&to&category
 // @access Private/Owner
 export const getRevenueTrend = asyncHandler(async (req, res) => {
   const restaurant = await getOwnedRestaurant(req.user._id, res);
+  const range = parseRange(req, res);
+  const bucket = pickBucket(range);
+  const category = req.query.category && req.query.category !== "all" ? req.query.category : null;
 
-  const trend = await Order.aggregate([
-    { $match: { restaurant: restaurant._id, type: "order", status: { $in: ["approved", "completed"] } } },
+  if (category && !CATEGORIES.includes(category)) {
+    res.status(400);
+    throw new Error("Unknown menu category");
+  }
+
+  const match = {
+    restaurant: restaurant._id,
+    type: "order",
+    status: { $in: REVENUE_STATUSES },
+    ...range.match,
+  };
+
+  const pipeline = category
+    ? [
+        { $match: match },
+        ...lookupDishStages(),
+        { $match: { "dishDoc.category": category } },
+        {
+          $group: {
+            _id: periodExpr(bucket),
+            revenue: { $sum: { $multiply: ["$items.price", "$items.quantity"] } },
+            orders: { $addToSet: "$_id" },
+          },
+        },
+        { $project: { revenue: 1, orderCount: { $size: "$orders" } } },
+        { $sort: { _id: 1 } },
+      ]
+    : [
+        { $match: match },
+        {
+          $group: {
+            _id: periodExpr(bucket),
+            revenue: { $sum: "$totalAmount" },
+            orderCount: { $sum: 1 },
+          },
+        },
+        { $sort: { _id: 1 } },
+      ];
+
+  const trend = await Order.aggregate(pipeline);
+
+  res.json({
+    success: true,
+    bucket,
+    category: category || "all",
+    revenueTrend: trend.map((t) => ({
+      period: t._id,
+      revenue: t.revenue,
+      orderCount: t.orderCount,
+    })),
+  });
+});
+
+// @desc   Revenue per menu category
+// @route  GET /api/analytics/revenue-by-category?from&to
+// @access Private/Owner
+export const getRevenueByCategory = asyncHandler(async (req, res) => {
+  const restaurant = await getOwnedRestaurant(req.user._id, res);
+  const range = parseRange(req, res);
+
+  const rows = await Order.aggregate([
     {
-      $group: {
-        _id: { year: { $year: "$createdAt" }, month: { $month: "$createdAt" } },
-        revenue: { $sum: "$totalAmount" },
-        orderCount: { $sum: 1 },
+      $match: {
+        restaurant: restaurant._id,
+        type: "order",
+        status: { $in: REVENUE_STATUSES },
+        ...range.match,
       },
     },
-    { $sort: { "_id.year": 1, "_id.month": 1 } },
+    ...lookupDishStages(),
+    {
+      $group: {
+        // dishes deleted from the menu since the order are grouped as "removed"
+        _id: { $ifNull: ["$dishDoc.category", "removed"] },
+        revenue: { $sum: { $multiply: ["$items.price", "$items.quantity"] } },
+        quantity: { $sum: "$items.quantity" },
+        orders: { $addToSet: "$_id" },
+      },
+    },
+    {
+      $project: {
+        _id: 0,
+        category: "$_id",
+        revenue: 1,
+        quantity: 1,
+        orderCount: { $size: "$orders" },
+      },
+    },
+    { $sort: { revenue: -1 } },
   ]);
 
-  const formatted = trend.map((t) => ({
-    month: t._id.year + "-" + String(t._id.month).padStart(2, "0"),
-    revenue: t.revenue,
-    orderCount: t.orderCount,
-  }));
+  const total = rows.reduce((s, r) => s + r.revenue, 0);
 
-  res.json({ success: true, revenueTrend: formatted });
+  res.json({
+    success: true,
+    totalRevenue: total,
+    categories: rows.map((r) => ({
+      ...r,
+      share: total > 0 ? Math.round((r.revenue / total) * 1000) / 10 : 0,
+    })),
+  });
 });

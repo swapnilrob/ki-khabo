@@ -1,13 +1,12 @@
 import { useEffect, useState, useCallback } from "react";
-import { useAuth } from "../context/AuthContext";
 import AppLayout from "../components/AppLayout";
 import { Card } from "../components/ui";
 import StarRating from "../components/StarRating";
+import PhotoStrip from "../components/PhotoStrip";
 import { fetchRestaurantReviews, respondToReview } from "../api/reviews";
 import api from "../api/axios";
 
 export default function OwnerReviews() {
-  const { user } = useAuth();
   const [restaurant, setRestaurant] = useState(null);
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -16,22 +15,21 @@ export default function OwnerReviews() {
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      // Get the owner's own restaurant
-      const { data: restData } = await api.get("/restaurants/my-restaurant");
-      setRestaurant(restData.restaurant);
-
-      // Fetch reviews for that restaurant
-      const reviewData = await fetchRestaurantReviews(restData.restaurant._id);
-      setReviews(reviewData.reviews);
-    } catch (err) {
-      console.error("Failed to load:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // Owner's restaurant, then its reviews (promise chain: no setState runs
+  // synchronously when this is called from the effect)
+  const load = useCallback(
+    () =>
+      api
+        .get("/restaurants/my-restaurant")
+        .then(({ data: restData }) => {
+          setRestaurant(restData.restaurant);
+          return fetchRestaurantReviews(restData.restaurant._id);
+        })
+        .then((reviewData) => setReviews(reviewData.reviews))
+        .catch((err) => console.error("Failed to load:", err))
+        .finally(() => setLoading(false)),
+    []
+  );
 
   useEffect(() => {
     load();
@@ -163,6 +161,7 @@ export default function OwnerReviews() {
             {r.comment}
           </p>
         )}
+        <PhotoStrip photos={r.photos} alt="Customer photo" />
 
         {/* Existing owner response */}
         {r.ownerResponse && (

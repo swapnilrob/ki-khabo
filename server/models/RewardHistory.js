@@ -14,7 +14,9 @@ const rewardHistorySchema = new mongoose.Schema(
     action: {
       type: String,
       enum: [
+        "order_completed",
         "review_written",
+        "review_removed", // reversal when a rewarded review is deleted
         "subscription_purchased",
         "subscription_renewed",
         "meal_plan_completed",
@@ -26,6 +28,7 @@ const rewardHistorySchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    // The order / review / plan / subscription that earned the points
     reference: {
       type: mongoose.Schema.Types.ObjectId,
       default: null,
@@ -36,4 +39,11 @@ const rewardHistorySchema = new mongoose.Schema(
 
 rewardHistorySchema.index({ user: 1, createdAt: -1 });
 
-export default mongoose.model("RewardHistory", rewardHistorySchema);  
+// One award per (user, action, reference) — makes awardPoints idempotent.
+// Rows without a reference (redemptions) are not constrained.
+rewardHistorySchema.index(
+  { user: 1, action: 1, reference: 1 },
+  { unique: true, partialFilterExpression: { reference: { $type: "objectId" } } }
+);
+
+export default mongoose.model("RewardHistory", rewardHistorySchema);

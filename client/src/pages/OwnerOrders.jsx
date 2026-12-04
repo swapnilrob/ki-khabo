@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { fetchRestaurantOrders, approveOrder as apiApprove, rejectOrder as apiReject, rescheduleOrder as apiReschedule, completeOrder as apiComplete } from "../api/orders";
 import AppLayout from "../components/AppLayout";
 import { Badge } from "../components/ui";
+import { useSocketEvent, useSocketConnected } from "../realtime/socket";
+import LiveBadge from "../components/LiveBadge";
 import "../styles/orders.css";
 
 const STATUS_VARIANT = { pending: "neutral", approved: "success", rejected: "danger", rescheduled: "info", completed: "success", cancelled: "neutral" };
@@ -18,9 +20,12 @@ export default function OwnerOrders() {
   const [rescheduleId, setRescheduleId] = useState(null);
   const [newDate, setNewDate] = useState("");
   const [newTime, setNewTime] = useState("");
+  const [liveId, setLiveId] = useState(null); // card that just changed (highlight)
+  const live = useSocketConnected();
 
+  // (Re)loads the list. The spinner is switched on by whoever changes the
+  // filters, so this can run inside an effect without a synchronous setState.
   const load = () => {
-    setLoading(true);
     const params = {};
     if (typeFilter) params.type = typeFilter;
     if (statusFilter) params.status = statusFilter;
@@ -30,9 +35,34 @@ export default function OwnerOrders() {
       .finally(() => setLoading(false));
   };
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- re-fetch only when a filter changes
   useEffect(() => { load(); }, [typeFilter, statusFilter]);
 
   const flash = (text, type = "success") => { setMsg({ text, type }); setTimeout(() => setMsg({ text: "", type: "" }), 3000); };
+
+  const highlight = (id) => {
+    setLiveId(id);
+    setTimeout(() => setLiveId((cur) => (cur === id ? null : cur)), 2500);
+  };
+
+  // ── Live: new orders appear without a refresh ──
+  useSocketEvent("order:new", (o) => {
+    flash(o.type === "reservation" ? "📅 New reservation just came in" : "🛒 New order just came in");
+    highlight(o._id);
+    load();
+  });
+
+  // ── Live: the customer cancelled / accepted a new time (or another tab acted) ──
+  useSocketEvent("order:updated", (u) => {
+    const known = orders.find((o) => o._id === u._id);
+    if (!known) return load();
+    // Only the customer's actions get a toast — the owner already saw their own
+    if (known.status !== u.status && u.status === "cancelled") flash(`${known.user?.name || "Customer"} cancelled their ${known.type}`, "error");
+    if (known.status === "rescheduled" && u.status === "approved") flash(`${known.user?.name || "Customer"} accepted the new time`);
+    setOrders((prev) => prev.map((o) => (o._id === u._id ? { ...o, ...u } : o)));
+    highlight(u._id);
+    if (statusFilter && statusFilter !== u.status) load();
+  });
 
   const handleApprove = async (id) => {
     try { await apiApprove(id); flash("Order approved"); load(); }
@@ -64,17 +94,19 @@ export default function OwnerOrders() {
   return (
     <AppLayout>
       <h2 className="kk-page-title">Orders & Reservations</h2>
-      <p className="kk-page-subtitle">Manage incoming requests from customers.</p>
+      <p className="kk-page-subtitle">
+        Manage incoming requests from customers. <LiveBadge on={live} />
+      </p>
 
       {msg.text && <div className={`kk-order-toast kk-order-toast--${msg.type}`}>{msg.text}</div>}
 
       <div className="kk-order-filters">
-        <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+        <select value={typeFilter} onChange={(e) => { setLoading(true); setTypeFilter(e.target.value); }}>
           <option value="">All types</option>
           <option value="order">Food orders</option>
           <option value="reservation">Reservations</option>
         </select>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+        <select value={statusFilter} onChange={(e) => { setLoading(true); setStatusFilter(e.target.value); }}>
           <option value="">All statuses</option>
           <option value="pending">Pending</option>
           <option value="approved">Approved</option>
@@ -91,7 +123,7 @@ export default function OwnerOrders() {
         <div className="kk-order-empty">No orders yet.</div>
       ) : (
         orders.map((o) => (
-          <div key={o._id} className="kk-order-card">
+          <div key={o._id} className={`kk-order-card${liveId === o._id ? " kk-order-card--live" : ""}`}>
             <div className="kk-order-card__header">
               <div>
                 <div className="kk-order-card__title">{o.user?.name || "Customer"}</div>

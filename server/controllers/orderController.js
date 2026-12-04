@@ -5,6 +5,18 @@ import Dish from "../models/Dish.js";
 import User from "../models/User.js";
 import notify from "../utils/notify.js";
 import { orderPlacedEmail, orderStatusEmail, newOrderForOwnerEmail } from "../utils/emailTemplates.js";
+import { awardPoints } from "./rewardController.js";
+import { dhakaDayStart } from "../utils/dhakaTime.js";
+import { broadcastOrder } from "../utils/realtime.js";
+
+const MAX_QTY = 50;
+const MAX_PARTY = 50;
+// Query-string filters must be plain strings (not {"$ne": …} objects)
+const strFilter = (v, allowed) => (typeof v === "string" && allowed.includes(v) ? v : null);
+const TYPES = ["order", "reservation"];
+const STATUSES = ["pending", "approved", "rejected", "rescheduled", "completed", "cancelled"];
+// Start of today in Dhaka (the server runs in UTC)
+const startOfTodayDhaka = () => dhakaDayStart();
 
 // @desc   Place a food order
 // @route  POST /api/orders
@@ -12,9 +24,21 @@ import { orderPlacedEmail, orderStatusEmail, newOrderForOwnerEmail } from "../ut
 export const placeOrder = asyncHandler(async (req, res) => {
   const { restaurantId, items } = req.body;
 
-  if (!restaurantId || !items?.length) {
+  if (!restaurantId || !Array.isArray(items) || items.length === 0) {
     res.status(400);
     throw new Error("restaurantId and at least one item are required");
+  }
+
+  // Merge repeated dishes and validate quantities (whole numbers 1–50)
+  const qtyByDish = new Map();
+  for (const i of items) {
+    const qty = i?.quantity == null ? 1 : Number(i.quantity);
+    if (!i?.dishId || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) {
+      res.status(400);
+      throw new Error(`Each item needs a dishId and a whole-number quantity from 1 to ${MAX_QTY}`);
+    }
+    const key = String(i.dishId);
+    qtyByDish.set(key, (qtyByDish.get(key) || 0) + qty);
   }
 
   const restaurant = await Restaurant.findOne({
@@ -27,7 +51,7 @@ export const placeOrder = asyncHandler(async (req, res) => {
     throw new Error("Restaurant not found or not available");
   }
 
-  const dishIds = items.map((i) => i.dishId);
+  const dishIds = [...qtyByDish.keys()];
   const dishes = await Dish.find({
     _id: { $in: dishIds },
     restaurant: restaurantId,
@@ -40,13 +64,13 @@ export const placeOrder = asyncHandler(async (req, res) => {
   }
 
   const dishMap = Object.fromEntries(dishes.map((d) => [d._id.toString(), d]));
-  const orderItems = items.map((i) => {
-    const dish = dishMap[i.dishId];
+  const orderItems = dishIds.map((id) => {
+    const dish = dishMap[id];
     return {
       dish: dish._id,
       name: dish.name,
       price: dish.price,
-      quantity: i.quantity || 1,
+      quantity: Math.min(qtyByDish.get(id), MAX_QTY),
     };
   });
 
@@ -62,6 +86,7 @@ export const placeOrder = asyncHandler(async (req, res) => {
   });
 
   res.status(201).json({ success: true, order });
+  broadcastOrder(order, "order:new"); // live: owner's Orders page
 
   // ── M3-5 Notifications ──
   const ownerUser = await User.findById(restaurant.owner);
@@ -94,9 +119,23 @@ export const reserveTable = asyncHandler(async (req, res) => {
     throw new Error("Restaurant not found or not available");
   }
 
-  if (new Date(reservationDate) < new Date().setHours(0, 0, 0, 0)) {
+  const when = new Date(reservationDate);
+  if (Number.isNaN(when.getTime())) {
+    res.status(400);
+    throw new Error("Invalid reservation date");
+  }
+  if (when < startOfTodayDhaka()) {
     res.status(400);
     throw new Error("Reservation date cannot be in the past");
+  }
+  const party = Number(partySize);
+  if (!Number.isInteger(party) || party < 1 || party > MAX_PARTY) {
+    res.status(400);
+    throw new Error(`Party size must be a whole number from 1 to ${MAX_PARTY}`);
+  }
+  if (typeof reservationTime !== "string" || !/^\d{1,2}:\d{2}/.test(reservationTime)) {
+    res.status(400);
+    throw new Error("Reservation time must look like HH:MM");
   }
 
   const order = await Order.create({
@@ -105,12 +144,13 @@ export const reserveTable = asyncHandler(async (req, res) => {
     type: "reservation",
     reservationDate,
     reservationTime,
-    partySize,
+    partySize: party,
     specialRequests: specialRequests || "",
     status: "pending",
   });
 
   res.status(201).json({ success: true, order });
+  broadcastOrder(order, "order:new"); // live: owner's Orders page
 
   // ── M3-5 Notifications ──
   const resOwner = await User.findById(restaurant.owner);
@@ -126,8 +166,9 @@ export const reserveTable = asyncHandler(async (req, res) => {
 // @route  GET /api/orders/my
 // @access Private (user)
 export const getMyOrders = asyncHandler(async (req, res) => {
-  const { type, status } = req.query;
   const filter = { user: req.user._id };
+  const type = strFilter(req.query.type, TYPES);
+  const status = strFilter(req.query.status, STATUSES);
   if (type) filter.type = type;
   if (status) filter.status = status;
 
@@ -156,6 +197,19 @@ export const cancelOrder = asyncHandler(async (req, res) => {
   order.status = "cancelled";
   await order.save();
   res.json({ success: true, message: "Order cancelled", order });
+  broadcastOrder(order); // live: both sides see the new status
+
+  // ── M3-5: the restaurant must know the order/booking is off ──
+  const venue = await Restaurant.findById(order.restaurant).select("owner businessName");
+  if (venue) {
+    notify({
+      userId: venue.owner,
+      type: "order_cancelled",
+      title: `${order.type === "order" ? "Order" : "Reservation"} cancelled`,
+      message: `${req.user.name} cancelled their ${order.type}.`,
+      link: "/owner/orders",
+    });
+  }
 });
 
 // @desc   Accept a rescheduled reservation
@@ -179,6 +233,19 @@ export const acceptReschedule = asyncHandler(async (req, res) => {
   order.status = "approved";
   await order.save();
   res.json({ success: true, message: "New time accepted", order });
+  broadcastOrder(order); // live: both sides see the new status
+
+  // ── M3-5: let the restaurant know the new time was accepted ──
+  const venue = await Restaurant.findById(order.restaurant).select("owner");
+  if (venue) {
+    notify({
+      userId: venue.owner,
+      type: "reservation_approved",
+      title: "New reservation time accepted",
+      message: `${req.user.name} accepted the new time (${order.reservationTime}).`,
+      link: "/owner/orders",
+    });
+  }
 });
 
 // @desc   All orders for the owner's restaurant
@@ -191,8 +258,9 @@ export const getRestaurantOrders = asyncHandler(async (req, res) => {
     throw new Error("No restaurant registered for this account");
   }
 
-  const { type, status } = req.query;
   const filter = { restaurant: restaurant._id };
+  const type = strFilter(req.query.type, TYPES);
+  const status = strFilter(req.query.status, STATUSES);
   if (type) filter.type = type;
   if (status) filter.status = status;
 
@@ -218,6 +286,7 @@ export const approveOrder = asyncHandler(async (req, res) => {
   order.status = "approved";
   await order.save();
   res.json({ success: true, message: "Order approved", order });
+  broadcastOrder(order); // live: both sides see the new status
 
   // ── M3-5 Notification ──
   const approvedUser = await User.findById(order.user);
@@ -242,6 +311,7 @@ export const rejectOrder = asyncHandler(async (req, res) => {
   order.rejectionReason = req.body.reason || "";
   await order.save();
   res.json({ success: true, message: "Order rejected", order });
+  broadcastOrder(order); // live: both sides see the new status
 
   // ── M3-5 Notification ──
   const rejectedUser = await User.findById(order.user);
@@ -257,6 +327,11 @@ export const rejectOrder = asyncHandler(async (req, res) => {
 export const rescheduleOrder = asyncHandler(async (req, res) => {
   const { newDate, newTime } = req.body;
   if (!newDate || !newTime) { res.status(400); throw new Error("newDate and newTime are required"); }
+  const proposed = new Date(newDate);
+  if (Number.isNaN(proposed.getTime()) || proposed < startOfTodayDhaka()) {
+    res.status(400);
+    throw new Error("The new date must be today or later");
+  }
 
   const restaurant = await Restaurant.findOne({ owner: req.user._id });
   if (!restaurant) { res.status(404); throw new Error("No restaurant found"); }
@@ -271,6 +346,7 @@ export const rescheduleOrder = asyncHandler(async (req, res) => {
   order.rescheduledTime = newTime;
   await order.save();
   res.json({ success: true, message: "Reservation rescheduled — awaiting user confirmation", order });
+  broadcastOrder(order); // live: both sides see the new status
 
   // ── M3-5 Notification ──
   const reschUser = await User.findById(order.user);
@@ -294,12 +370,27 @@ export const completeOrder = asyncHandler(async (req, res) => {
   order.status = "completed";
   order.reviewEligible = true;
   await order.save();
-  res.json({ success: true, message: "Order completed — user can now leave a review", order });
+
+  // ── M3-7 Reward points (premium users; food orders only). awardPoints
+  // never throws and is idempotent per order, so this can't double-pay.
+  let reward = null;
+  if (order.type === "order") {
+    reward = await awardPoints(
+      order.user,
+      "order_completed",
+      `Order from ${restaurant.businessName} (৳${order.totalAmount})`,
+      order._id,
+      { amount: order.totalAmount }
+    );
+  }
+
+  res.json({ success: true, message: "Order completed — user can now leave a review", order, pointsAwarded: reward?.points || 0 });
+  broadcastOrder(order); // live: both sides see the new status
 
   // ── M3-5 Notification ──
   const compUser = await User.findById(order.user);
   if (compUser) {
     const tplComp = orderStatusEmail(compUser.name, order.type, restaurant.businessName, "completed");
-    notify({ userId: compUser._id, userEmail: compUser.email, type: "order_completed", title: "Order completed", message: "Your order has been marked as completed.", link: "/app/orders", emailSubject: tplComp.subject, emailHtml: tplComp.html });
+    notify({ userId: compUser._id, userEmail: compUser.email, type: "order_completed", title: "Order completed", message: `Your order has been marked as completed.${reward?.points ? ` You earned ${reward.points} reward points.` : ""}`, link: "/app/orders", emailSubject: tplComp.subject, emailHtml: tplComp.html });
   }
 });

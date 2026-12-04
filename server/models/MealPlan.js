@@ -61,10 +61,16 @@ const mealPlanSchema = new mongoose.Schema(
     },
     days: [dayPlanSchema],
     isActive: { type: Boolean, default: true },
+
+    // M3-5 — daily morning email listing today's planned meals (opt-in)
+    reminderEnabled: { type: Boolean, default: false },
+    // "YYYY-MM-DD" (Asia/Dhaka) of the last scheduled reminder — stops duplicates
+    lastReminderSentOn: { type: String, default: "" },
   },
   { timestamps: true }
 );
 
 mealPlanSchema.index({ user: 1, isActive: 1 });
+mealPlanSchema.index({ reminderEnabled: 1, isActive: 1 });
 
 export default mongoose.model("MealPlan", mealPlanSchema);

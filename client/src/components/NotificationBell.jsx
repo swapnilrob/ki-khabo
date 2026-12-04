@@ -1,22 +1,34 @@
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchNotifications, markAsRead, markAllAsRead } from "../api/notifications";
+import { useSocketEvent } from "../realtime/socket";
 import "./NotificationBell.css";
 
 export default function NotificationBell() {
   const [notifications, setNotifications] = useState([]);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
+  // "Now" for the "5m ago" labels, refreshed with every poll (rendering
+  // must not call Date.now() directly)
+  const [now, setNow] = useState(() => Date.now());
   const ref = useRef(null);
   const navigate = useNavigate();
 
   const load = () => {
     fetchNotifications()
-      .then((res) => { setNotifications(res.notifications || []); setUnread(res.unreadCount || 0); })
+      .then((res) => { setNotifications(res.notifications || []); setUnread(res.unreadCount || 0); setNow(Date.now()); })
       .catch(() => {});
   };
 
   useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, []);
+
+  // Live: a new notification arrives over the socket the moment it's created
+  useSocketEvent("notification:new", (n) => {
+    if (!n?._id) return;
+    setNotifications((prev) => (prev.some((x) => x._id === n._id) ? prev : [n, ...prev]));
+    setUnread((u) => u + 1);
+    setNow(Date.now());
+  });
 
   useEffect(() => {
     const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
@@ -24,16 +36,23 @@ export default function NotificationBell() {
     return () => document.removeEventListener("mousedown", close);
   }, []);
 
+  // A failed "mark as read" must not stop the user from following the link
   const handleClick = async (n) => {
-    if (!n.isRead) { await markAsRead(n._id); load(); }
+    if (!n.isRead) {
+      try { await markAsRead(n._id); } catch { /* ignore — it stays unread */ }
+      load();
+    }
     setOpen(false);
     if (n.link) navigate(n.link);
   };
 
-  const handleMarkAll = async () => { await markAllAsRead(); load(); };
+  const handleMarkAll = async () => {
+    try { await markAllAsRead(); } catch { /* ignore */ }
+    load();
+  };
 
   const timeAgo = (date) => {
-    const s = Math.floor((Date.now() - new Date(date)) / 1000);
+    const s = Math.max(0, Math.floor((now - new Date(date)) / 1000));
     if (s < 60) return "just now";
     if (s < 3600) return Math.floor(s / 60) + "m ago";
     if (s < 86400) return Math.floor(s / 3600) + "h ago";
