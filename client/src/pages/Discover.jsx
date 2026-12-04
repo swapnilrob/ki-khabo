@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { fetchDiscoverFilters, searchRestaurants } from "../api/discover";
 import RestaurantMap from "../components/RestaurantMap";
+import ChatOrderBox from "../components/ChatOrderBox";
 import AppLayout from "../components/AppLayout";
 import { Card, Badge, StarRating, CategoryTabs } from "../components/ui";
 import "./Discover.css";
@@ -27,10 +28,13 @@ const RADII = [
 ];
 // All filters live in the URL (?q=&cuisine=&price=&rating=&city=&radius=
 // &sort=&page=&view=) — shareable, and they survive Back from a restaurant.
+// Chat-to-Order adds dish filters (?maxPrice=&maxKcal=&spicy=1) and an area
+// (?area=Gulshan&lat=&lng=) that stands in for the device location.
+const radiusLabel = (v) => RADII.find((r) => r.value === v)?.label || `Within ${Number(v) / 1000} km`;
 
 const km = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);
 
-function RestaurantCard({ r, searchTerm }) {
+function RestaurantCard({ r, searchTerm, dishFilters }) {
   return (
     <Card hover className="kk-discover__card">
       <Link to={`/restaurant/${r._id}`} className="kk-discover__card-link">
@@ -59,10 +63,10 @@ function RestaurantCard({ r, searchTerm }) {
           {r.openingHours && ` · 🕐 ${r.openingHours}`}
         </p>
 
-        {searchTerm && r.matchedDishes?.length > 0 ? (
+        {(searchTerm || dishFilters) && r.matchedDishes?.length > 0 ? (
           <p className="kk-discover__dishes">
-            <span className="kk-discover__dishes-label">Serves</span>{" "}
-            {r.matchedDishes.map((d) => `${d.name} (৳${d.price})`).join(" · ")}
+            <span className="kk-discover__dishes-label">{dishFilters ? "Fits" : "Serves"}</span>{" "}
+            {r.matchedDishes.map((d) => `${d.name} (৳${d.price}${dishFilters && d.calories ? `, ${d.calories} kcal` : ""})`).join(" · ")}
           </p>
         ) : r.popularDishes?.length > 0 ? (
           <p className="kk-discover__dishes">
@@ -89,7 +93,19 @@ export default function Discover() {
 
   const q = get("q");
   const view = get("view", "List");
-  const [coords, setCoords] = useState(null);
+  const { hash } = useLocation();
+  const [deviceCoords, setDeviceCoords] = useState(null);
+  // An area from Chat-to-Order (?area=&lat=&lng=) works like a location
+  const areaName = get("area");
+  const areaLat = parseFloat(get("lat"));
+  const areaLng = parseFloat(get("lng"));
+  const areaCoords = useMemo(
+    () => (areaName && Number.isFinite(areaLat) && Number.isFinite(areaLng) ? { lat: areaLat, lng: areaLng } : null),
+    [areaName, areaLat, areaLng]
+  );
+  // A named area (shared link / Chat-to-Order) wins over the device location
+  const coords = areaCoords || deviceCoords;
+  const dishFilters = !!(get("maxPrice") || get("maxKcal") || get("spicy"));
   // "Nearest first" only means something once we have a location
   const sort = get("sort", "rating") === "distance" && !coords ? "rating" : get("sort", "rating");
   const page = Math.max(1, parseInt(get("page", "1"), 10) || 1);
@@ -125,7 +141,7 @@ export default function Discover() {
       .then((p) => {
         if (p.state !== "granted") return;
         navigator.geolocation.getCurrentPosition(
-          (pos) => setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+          (pos) => setDeviceCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
           () => {}
         );
       })
@@ -153,6 +169,9 @@ export default function Discover() {
     if (get("price")) p.priceRange = get("price");
     if (get("rating")) p.minRating = get("rating");
     if (get("city")) p.city = get("city");
+    if (get("maxPrice")) p.maxPrice = get("maxPrice");
+    if (get("maxKcal")) p.maxKcal = get("maxKcal");
+    if (get("spicy")) p.spicy = "1";
     if (coords) {
       p.lat = coords.lat;
       p.lng = coords.lng;
@@ -182,16 +201,25 @@ export default function Discover() {
     if (!navigator.geolocation) return setLocError("Location isn't supported in this browser.");
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        update({ sort: "distance" });
+        setDeviceCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        update({ sort: "distance", area: "", lat: "", lng: "" }); // the device wins over a typed area
       },
       () => setLocError("Couldn't get your location — check the browser's location permission.")
     );
   };
 
   const turnOffLocation = () => {
-    setCoords(null);
-    update({ radius: "", sort: sort === "distance" ? "" : sort });
+    setDeviceCoords(null);
+    update({ radius: "", area: "", lat: "", lng: "", sort: sort === "distance" ? "" : sort });
+  };
+
+  // Chat-to-Order → Discover: replace the filters with what the AI understood
+  const applyChatFilters = (filters = {}) => {
+    const next = new URLSearchParams();
+    if (view !== "List") next.set("view", view);
+    for (const [k, v] of Object.entries(filters)) if (v !== "" && v != null) next.set(k, v);
+    setSearchText(filters.q || "");
+    setParams(next, { replace: true });
   };
 
   const activeFilters = [
@@ -200,7 +228,11 @@ export default function Discover() {
     get("price") && { key: "price", label: get("price"), clear: () => update({ price: "" }) },
     get("rating") && { key: "rating", label: `${get("rating")}★ & up`, clear: () => update({ rating: "" }) },
     get("city") && { key: "city", label: get("city"), clear: () => update({ city: "" }) },
-    coords && get("radius") && { key: "radius", label: RADII.find((r) => r.value === get("radius"))?.label, clear: () => update({ radius: "" }) },
+    coords && get("radius") && { key: "radius", label: radiusLabel(get("radius")), clear: () => update({ radius: "" }) },
+    get("maxPrice") && { key: "maxPrice", label: `Dish ≤ ৳${get("maxPrice")}`, clear: () => update({ maxPrice: "" }) },
+    get("maxKcal") && { key: "maxKcal", label: `Dish ≤ ${get("maxKcal")} kcal`, clear: () => update({ maxKcal: "" }) },
+    get("spicy") && { key: "spicy", label: "🌶 Spicy", clear: () => update({ spicy: "" }) },
+    areaCoords && { key: "area", label: `📍 Near ${areaName}`, clear: turnOffLocation },
   ].filter(Boolean);
 
   const clearAll = () => {
@@ -264,8 +296,12 @@ export default function Discover() {
         <label>Location</label>
         {coords ? (
           <>
+            {areaCoords && <span className="kk-discover__muted">Near {areaName}</span>}
             <select className="kk-input" value={get("radius")} onChange={(e) => update({ radius: e.target.value })}>
               {RADII.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+              {get("radius") && !RADII.some((r) => r.value === get("radius")) && (
+                <option value={get("radius")}>{radiusLabel(get("radius"))}</option>
+              )}
             </select>
             <button className="kk-btn kk-btn--ghost kk-btn--sm kk-discover__loc-off" onClick={turnOffLocation}>
               Turn off location
@@ -284,6 +320,8 @@ export default function Discover() {
       <h2 className="kk-page-title">Discover Restaurants</h2>
       <p className="kk-page-subtitle">Search by restaurant, cuisine or dish — then filter by price, rating and distance.</p>
 
+      <ChatOrderBox onApplyFilters={applyChatFilters} autoFocus={hash === "#ask"} />
+
       <div className="kk-discover__searchbar">
         <input
           className="kk-input"
@@ -298,7 +336,7 @@ export default function Discover() {
       <div className="kk-discover__toolbar">
         <span className="kk-discover__count">
           {loading ? "Searching…" : `${result.total} restaurant${result.total === 1 ? "" : "s"}`}
-          {coords && !loading && " · sorted with your location"}
+          {coords && !loading && (areaCoords ? ` · near ${areaName}` : " · sorted with your location")}
         </span>
         <div className="kk-discover__toolbar-right">
           <select className="kk-input kk-discover__sort" value={sort} onChange={(e) => update({ sort: e.target.value })} aria-label="Sort">
@@ -339,7 +377,7 @@ export default function Discover() {
         <RestaurantMap restaurants={result.restaurants} userCoords={coords} />
       ) : (
         <div className="kk-discover__grid">
-          {result.restaurants.map((r) => <RestaurantCard key={r._id} r={r} searchTerm={q} />)}
+          {result.restaurants.map((r) => <RestaurantCard key={r._id} r={r} searchTerm={q} dishFilters={dishFilters} />)}
         </div>
       )}
 

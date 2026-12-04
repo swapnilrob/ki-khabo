@@ -9,6 +9,7 @@ import "../styles/mealPlanner.css";
 import AppLayout from "../components/AppLayout";
 import { Card, Badge } from "../components/ui";
 import DietaryNote from "../components/DietaryNote";
+import AiWeekGenerator from "../components/AiWeekGenerator";
 
 const DAYS = ["saturday", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday"];
 const SLOTS = ["breakfast", "lunch", "dinner", "snack"];
@@ -45,6 +46,7 @@ export default function MealPlanner() {
   const dishes = menu.restaurant === selectedRestaurant ? menu.dishes : [];
   const [pickerSlot, setPickerSlot] = useState("lunch");
   const [reminderBusy, setReminderBusy] = useState(false);
+  const [showAi, setShowAi] = useState(false); // AI weekly plan panel
 
   const loadPlans = () =>
     fetchMyMealPlans()
@@ -78,7 +80,15 @@ export default function MealPlanner() {
     catch (err) { setError(err.response?.data?.message || "Could not update plan"); }
   };
 
-  const openPlan = async (id) => { try { const res = await fetchMealPlan(id); setActivePlan(res.plan); setActiveDay(DAYS[0]); setMsg(""); setEditingDayTarget(false); } catch (err) { setError(err.response?.data?.message || "Could not load plan"); } };
+  const openPlan = async (id) => { try { const res = await fetchMealPlan(id); setActivePlan(res.plan); setActiveDay(DAYS[0]); setMsg(""); setEditingDayTarget(false); setShowAi(false); } catch (err) { setError(err.response?.data?.message || "Could not load plan"); } };
+
+  // AI weekly plan saved → show it with a one-line summary
+  const handleGenerated = async (res, summary) => {
+    setShowAi(false); setError("");
+    loadPlans();
+    await openPlan(res.plan._id);
+    setMsg(summary);
+  };
   const startDayEdit = () => { const day = activePlan?.days?.find((d) => d.dayOfWeek === activeDay); setDayTargetForm({ calorieTarget: day?.calorieTarget || "", budgetTarget: day?.budgetTarget || "" }); setEditingDayTarget(true); };
 
   const saveDayTarget = async () => {
@@ -170,14 +180,26 @@ export default function MealPlanner() {
     return (
       <AppLayout>
         <div className="planner-wrap">
-          <button className="kk-btn kk-btn--ghost kk-btn--sm" onClick={() => setActivePlan(null)} style={{ marginBottom: "var(--kk-space-3)" }}>
+          <button className="kk-btn kk-btn--ghost kk-btn--sm" onClick={() => { setActivePlan(null); setShowAi(false); }} style={{ marginBottom: "var(--kk-space-3)" }}>
             ← Back to plans
           </button>
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "var(--kk-space-1)" }}>
             <h2 className="kk-page-title">{activePlan.name}</h2>
-            <button className="kk-btn kk-btn--secondary kk-btn--sm" onClick={() => startEdit(activePlan)}>✏️ Edit plan</button>
+            <div className="kk-mp__head-actions">
+              <button className="kk-btn kk-btn--outline kk-btn--sm" onClick={() => setShowAi(!showAi)}>✨ Refill with AI</button>
+              <button className="kk-btn kk-btn--secondary kk-btn--sm" onClick={() => startEdit(activePlan)}>✏️ Edit plan</button>
+            </div>
           </div>
+
+          {showAi && (
+            <AiWeekGenerator
+              planId={activePlan._id}
+              defaults={{ dailyCalorieTarget: activePlan.dailyCalorieTarget, budgetPerDay: activePlan.budgetPerDay }}
+              onDone={handleGenerated}
+              onCancel={() => setShowAi(false)}
+            />
+          )}
 
           <p className="kk-page-subtitle" style={{ marginBottom: "var(--kk-space-1)" }}>
             Default target: {activePlan.dailyCalorieTarget} kcal/day
@@ -353,9 +375,16 @@ export default function MealPlanner() {
         {error && <div style={{ background: "var(--kk-red-light)", color: "var(--kk-red)", padding: "10px 16px", borderRadius: "var(--kk-radius-sm)", marginBottom: "var(--kk-space-4)", fontSize: 13 }}>{error}</div>}
         {msg && <div style={{ background: "var(--kk-green-light)", color: "var(--kk-green)", padding: "10px 16px", borderRadius: "var(--kk-radius-sm)", marginBottom: "var(--kk-space-4)", fontSize: 13, fontWeight: 500 }}>{msg}</div>}
 
-        <button className="kk-btn kk-btn--primary" onClick={() => setShowCreate(!showCreate)} style={{ marginBottom: "var(--kk-space-4)" }}>
-          {showCreate ? "Cancel" : "+ New meal plan"}
-        </button>
+        <div className="kk-mp__list-actions">
+          <button className="kk-btn kk-btn--primary" onClick={() => { setShowCreate(!showCreate); setShowAi(false); }}>
+            {showCreate ? "Cancel" : "+ New meal plan"}
+          </button>
+          <button className="kk-btn kk-btn--secondary" onClick={() => { setShowAi(!showAi); setShowCreate(false); }}>
+            ✨ Generate my week with AI
+          </button>
+        </div>
+
+        {showAi && <AiWeekGenerator onDone={handleGenerated} onCancel={() => setShowAi(false)} />}
 
         {showCreate && (
           <Card style={{ padding: "var(--kk-space-5)", marginBottom: "var(--kk-space-4)" }}>
@@ -368,7 +397,7 @@ export default function MealPlanner() {
           </Card>
         )}
 
-        {plans.length === 0 && !showCreate && (
+        {plans.length === 0 && !showCreate && !showAi && (
           <Card style={{ textAlign: "center", padding: "var(--kk-space-8) var(--kk-space-5)", color: "var(--kk-text-muted)" }}>
             No meal plans yet. Create your first one!
           </Card>

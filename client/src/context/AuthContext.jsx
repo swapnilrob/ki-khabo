@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import api from "../api/axios";
+import { disconnectSocket } from "../realtime/socket";
 
 const AuthContext = createContext(null);
 
@@ -47,6 +48,7 @@ export const AuthProvider = ({ children }) => {
 
   const logout = () => {
     localStorage.removeItem("kk_token");
+    disconnectSocket(); // stop live updates for the old account
     setUser(null);
     setRestaurant(null);
   };

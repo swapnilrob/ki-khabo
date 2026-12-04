@@ -168,3 +168,17 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* ── AI weekly plan buttons ── */
+.kk-mp__list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kk-space-2);
+  margin-bottom: var(--kk-space-4);
+}
+
+.kk-mp__head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kk-space-2);
+}

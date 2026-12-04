@@ -1,3 +1,4 @@
+import http from "http";
 import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
@@ -28,7 +29,9 @@ import rewardRoutes from "./routes/rewardRoutes.js";
 import aiAssistantRoutes from "./routes/aiAssistantRoutes.js";
 import aiVisionRoutes from "./routes/aiVisionRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
+import orderChatRoutes from "./routes/orderChatRoutes.js";
 import { startReminderScheduler } from "./utils/mealPlanReminders.js";
+import { initRealtime } from "./utils/realtime.js";
 
 dotenv.config();
 connectDB();
@@ -74,13 +77,17 @@ app.use("/api/rewards", rewardRoutes);                 // Shakib (M3-7)
 app.use("/api/ai-assistant", aiAssistantRoutes);       // Mostahid (M3-1)
 app.use("/api/ai-vision", aiVisionRoutes);             // Mostahid (M3-2)
 app.use("/api/notifications", notificationRoutes);     // Swapnil (M3-5)
+app.use("/api/order-chat", orderChatRoutes);          // Chat-to-Order (search + nutrition + AI)
 // ───────────────────────────────────────────────────────────────────
 
 app.use(notFound);
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
+// One HTTP server for both the REST API and Socket.io (live order tracking)
+const server = http.createServer(app);
+initRealtime(server);
+server.listen(PORT, () => {
   console.log(`🚀 Server running in ${process.env.NODE_ENV} on port ${PORT}`);
   startReminderScheduler(); // M3-5 — daily meal-plan reminder emails
 });

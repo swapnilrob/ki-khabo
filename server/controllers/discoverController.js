@@ -3,6 +3,8 @@ import Restaurant from "../models/Restaurant.js";
 import Dish from "../models/Dish.js";
 import Order from "../models/Order.js";
 import Settings from "../models/Settings.js";
+import { spicyDishFilter, isSpicy } from "../utils/spice.js";
+import { findAreaByName } from "../utils/dhakaAreas.js";
 
 // Escape user input before using it inside a RegExp, so a search like
 // "Cafe (24)" can't break the query or become a slow catastrophic regex.
@@ -28,13 +30,13 @@ const DAY = 24 * 60 * 60 * 1000;
 // Smart Restaurant Insights for one page of results (M1-1): popular
 // dishes, orders this week ("trending"), featured slot, and — when the
 // search matched dish names — which dishes matched.
-const addInsights = async (restaurants, dishRegex) => {
+const addInsights = async (restaurants, dishRegex, dishFits = null) => {
   if (restaurants.length === 0) return restaurants;
   const ids = restaurants.map((r) => r._id);
 
   const [dishes, soldByDish, weekOrders, settings] = await Promise.all([
     Dish.find({ restaurant: { $in: ids }, isAvailable: true })
-      .select("name price restaurant averageRating totalReviews")
+      .select("name description price nutrition.calories restaurant averageRating totalReviews")
       .lean(),
     Order.aggregate([
       { $match: { restaurant: { $in: ids }, type: "order", status: { $in: COUNTED }, createdAt: { $gte: new Date(Date.now() - 30 * DAY) } } },
@@ -61,8 +63,15 @@ const addInsights = async (restaurants, dishRegex) => {
 
   const popularity = (d) => (sold.get(String(d._id)) || 0) * 3 + (d.averageRating || 0) * Math.min(d.totalReviews || 0, 10);
 
+  const view = (d) => ({ id: d._id, name: d.name, price: d.price, calories: d.nutrition?.calories || 0 });
+
   return restaurants.map((r) => {
     const own = dishesBy.get(String(r._id)) || [];
+    // Dishes that explain the match: by name when the search hit a dish,
+    // otherwise any dish meeting the price/kcal/spicy filters
+    const fitting = dishFits ? own.filter(dishFits) : own;
+    const named = dishRegex ? fitting.filter((d) => dishRegex.test(d.name)) : [];
+    const matched = named.length ? named : dishFits ? fitting : [];
     const ordersThisWeek = week.get(String(r._id)) || 0;
     return {
       ...r,
@@ -71,9 +80,7 @@ const addInsights = async (restaurants, dishRegex) => {
         .sort((a, b) => popularity(b) - popularity(a))
         .slice(0, 3)
         .map((d) => ({ id: d._id, name: d.name, price: d.price })),
-      matchedDishes: dishRegex
-        ? own.filter((d) => dishRegex.test(d.name)).slice(0, 3).map((d) => ({ id: d._id, name: d.name, price: d.price }))
-        : [],
+      matchedDishes: matched.slice(0, 3).map(view),
       ordersThisWeek,
       trending: ordersThisWeek >= 3,
       featured: featured.has(String(r._id)),
@@ -96,9 +103,36 @@ const addInsights = async (restaurants, dishRegex) => {
 //              on location never hides restaurants (ones without a map pin
 //              just have distance: null and sort last).
 //   sort       "rating" | "name" | "distance" (distance needs lat,lng)
+//   maxPrice   only restaurants with a dish at or under this price (৳)
+//   maxKcal    only restaurants with a dish at or under this many kcal
+//   spicy      "1" -> only restaurants with a spicy dish
+//   area       Dhaka area name ("Gulshan") -> used as lat,lng when those
+//              aren't given (Chat-to-Order hands its area over this way)
+//   (when several dish filters are given, ONE dish must meet all of them)
 //   page,limit pagination (defaults 1, 12; limit capped at 50)
 export const searchRestaurants = asyncHandler(async (req, res) => {
-  const { q, city, cuisine, priceRange, minRating, lat, lng, radius, sort } = req.query;
+  const { q, city, cuisine, priceRange, minRating, radius, sort } = req.query;
+  let { lat, lng } = req.query;
+  if ((lat == null || lng == null) && typeof req.query.area === "string") {
+    const area = findAreaByName(req.query.area);
+    if (area) ({ lat, lng } = area);
+  }
+
+  // ── Dish-level filters (Chat-to-Order / Discover chips) ─────────
+  const maxPrice = parseFloat(req.query.maxPrice);
+  const maxKcal = parseFloat(req.query.maxKcal);
+  const wantSpicy = req.query.spicy === "1" || req.query.spicy === "true";
+  const dishCond = {};
+  if (maxPrice > 0) dishCond.price = { $lte: maxPrice };
+  if (maxKcal > 0) dishCond["nutrition.calories"] = { $gt: 0, $lte: maxKcal };
+  if (wantSpicy) Object.assign(dishCond, spicyDishFilter());
+  const hasDishCond = Object.keys(dishCond).length > 0;
+  const dishFits = hasDishCond
+    ? (d) =>
+        (!(maxPrice > 0) || d.price <= maxPrice) &&
+        (!(maxKcal > 0) || ((d.nutrition?.calories || 0) > 0 && d.nutrition.calories <= maxKcal)) &&
+        (!wantSpicy || isSpicy(d))
+    : null;
 
   // ── Build the base filter every branch shares ───────────────────
   const match = { status: "approved", isActive: true };
@@ -108,8 +142,12 @@ export const searchRestaurants = asyncHandler(async (req, res) => {
   if (term) {
     dishRegex = new RegExp(escapeRegex(term), "i");
     // Restaurants serving a dish with that name count as matches too
-    const dishHits = await Dish.distinct("restaurant", { name: dishRegex, isAvailable: true });
+    const dishHits = await Dish.distinct("restaurant", { name: dishRegex, isAvailable: true, ...dishCond });
     match.$or = [{ businessName: dishRegex }, { cuisineTypes: dishRegex }, { _id: { $in: dishHits } }];
+  }
+  if (hasDishCond) {
+    const fitting = await Dish.distinct("restaurant", { isAvailable: true, ...dishCond });
+    match._id = { $in: fitting };
   }
   if (city) match.city = { $regex: escapeRegex(city), $options: "i" };
 
@@ -172,7 +210,7 @@ export const searchRestaurants = asyncHandler(async (req, res) => {
 
   const [result] = await Restaurant.aggregate(pipeline);
   const total = result?.meta?.[0]?.total || 0;
-  const restaurants = await addInsights(result?.data || [], dishRegex);
+  const restaurants = await addInsights(result?.data || [], dishRegex, dishFits);
 
   res.json({
     success: true,

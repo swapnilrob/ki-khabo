@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useParams, Link, useLocation } from "react-router-dom";
 import { fetchRestaurantProfile } from "../api/dishes";
 import AppLayout from "../components/AppLayout";
 import { Card, Badge, StarRating, CategoryTabs } from "../components/ui";
@@ -55,13 +55,38 @@ export default function RestaurantProfile() {
     setTimeout(() => setOrderMsg({ text: "", type: "" }), 4000);
   };
 
+  // Chat-to-Order hands a ready cart over in the navigation state
+  // ({ prefillCart: { dishId: qty } }); it's applied once the menu loads.
+  const location = useLocation();
+  const prefillRef = useRef(null);
+  useEffect(() => {
+    prefillRef.current = location.state?.prefillCart || null;
+  }, [location.key, location.state]);
+
+  const applyPrefill = (res) => {
+    const pre = prefillRef.current;
+    if (!pre) return;
+    prefillRef.current = null;
+    // Forget it, so a page refresh doesn't add the same dishes again
+    window.history.replaceState({ ...window.history.state, usr: null }, "");
+    const onMenu = new Set(Object.values(res.menuByCategory || {}).flat().map((d) => String(d.id || d._id)));
+    const next = Object.fromEntries(
+      Object.entries(pre).filter(([dishId, qty]) => onMenu.has(dishId) && Number.isInteger(qty) && qty > 0)
+    );
+    if (Object.keys(next).length === 0) return;
+    setCart(next);
+    setShowCart(true);
+    flash("✨ Cart built by Chat to order — check it and confirm.");
+  };
+
   useEffect(() => {
     let cancelled = false;
     fetchRestaurantProfile(id)
-      .then((res) => { if (!cancelled) { setData(res); setError(""); } })
+      .then((res) => { if (!cancelled) { setData(res); setError(""); applyPrefill(res); } })
       .catch((err) => { if (!cancelled) setError(err.response?.data?.message || "Could not load restaurant"); })
       .finally(() => { if (!cancelled) setLoadedFor(id); });
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per restaurant; applyPrefill reads a ref
   }, [id]);
 
   useEffect(() => {

@@ -1,6 +1,7 @@
 import express from "express";
 import {
   getStats,
+  getTimeseries,
   getRestaurants,
   updateRestaurantStatus,
   toggleRestaurantActive,
@@ -21,6 +22,7 @@ const router = express.Router();
 router.use(protect, authorize("admin"));
 
 router.get("/stats", getStats);
+router.get("/stats/timeseries", getTimeseries); // daily orders, revenue, new users
 
 router.get("/restaurants", getRestaurants);
 router.patch("/restaurants/:id/status", updateRestaurantStatus);

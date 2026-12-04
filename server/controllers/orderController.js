@@ -7,6 +7,7 @@ import notify from "../utils/notify.js";
 import { orderPlacedEmail, orderStatusEmail, newOrderForOwnerEmail } from "../utils/emailTemplates.js";
 import { awardPoints } from "./rewardController.js";
 import { dhakaDayStart } from "../utils/dhakaTime.js";
+import { broadcastOrder } from "../utils/realtime.js";
 
 const MAX_QTY = 50;
 const MAX_PARTY = 50;
@@ -85,6 +86,7 @@ export const placeOrder = asyncHandler(async (req, res) => {
   });
 
   res.status(201).json({ success: true, order });
+  broadcastOrder(order, "order:new"); // live: owner's Orders page
 
   // ── M3-5 Notifications ──
   const ownerUser = await User.findById(restaurant.owner);
@@ -148,6 +150,7 @@ export const reserveTable = asyncHandler(async (req, res) => {
   });
 
   res.status(201).json({ success: true, order });
+  broadcastOrder(order, "order:new"); // live: owner's Orders page
 
   // ── M3-5 Notifications ──
   const resOwner = await User.findById(restaurant.owner);
@@ -194,6 +197,7 @@ export const cancelOrder = asyncHandler(async (req, res) => {
   order.status = "cancelled";
   await order.save();
   res.json({ success: true, message: "Order cancelled", order });
+  broadcastOrder(order); // live: both sides see the new status
 
   // ── M3-5: the restaurant must know the order/booking is off ──
   const venue = await Restaurant.findById(order.restaurant).select("owner businessName");
@@ -229,6 +233,7 @@ export const acceptReschedule = asyncHandler(async (req, res) => {
   order.status = "approved";
   await order.save();
   res.json({ success: true, message: "New time accepted", order });
+  broadcastOrder(order); // live: both sides see the new status
 
   // ── M3-5: let the restaurant know the new time was accepted ──
   const venue = await Restaurant.findById(order.restaurant).select("owner");
@@ -281,6 +286,7 @@ export const approveOrder = asyncHandler(async (req, res) => {
   order.status = "approved";
   await order.save();
   res.json({ success: true, message: "Order approved", order });
+  broadcastOrder(order); // live: both sides see the new status
 
   // ── M3-5 Notification ──
   const approvedUser = await User.findById(order.user);
@@ -305,6 +311,7 @@ export const rejectOrder = asyncHandler(async (req, res) => {
   order.rejectionReason = req.body.reason || "";
   await order.save();
   res.json({ success: true, message: "Order rejected", order });
+  broadcastOrder(order); // live: both sides see the new status
 
   // ── M3-5 Notification ──
   const rejectedUser = await User.findById(order.user);
@@ -339,6 +346,7 @@ export const rescheduleOrder = asyncHandler(async (req, res) => {
   order.rescheduledTime = newTime;
   await order.save();
   res.json({ success: true, message: "Reservation rescheduled — awaiting user confirmation", order });
+  broadcastOrder(order); // live: both sides see the new status
 
   // ── M3-5 Notification ──
   const reschUser = await User.findById(order.user);
@@ -377,6 +385,7 @@ export const completeOrder = asyncHandler(async (req, res) => {
   }
 
   res.json({ success: true, message: "Order completed — user can now leave a review", order, pointsAwarded: reward?.points || 0 });
+  broadcastOrder(order); // live: both sides see the new status
 
   // ── M3-5 Notification ──
   const compUser = await User.findById(order.user);

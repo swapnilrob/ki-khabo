@@ -8,7 +8,11 @@ import {
   runDailyReminders,
 } from "../utils/mealPlanReminders.js";
 import RewardHistory from "../models/RewardHistory.js";
+import Restaurant from "../models/Restaurant.js";
 import { awardPoints } from "./rewardController.js";
+import { generateWeek, PLAN_DAYS, PLAN_SLOTS } from "../utils/mealPlanGenerator.js";
+import { DIETARY_PREFERENCES } from "../constants/dietaryOptions.js";
+import { dhakaDateStr } from "../utils/dhakaTime.js";
 
 // ─────────────────────────────────────────────────────────────
 // Helpers
@@ -246,4 +250,128 @@ export const runRemindersCron = asyncHandler(async (req, res) => {
 
   const result = await runDailyReminders();
   res.json({ success: true, ...result });
+});
+
+// ─────────────────────────────────────────────────────────────
+// AI weekly plan
+// ─────────────────────────────────────────────────────────────
+
+const toNumber = (v, fallback) => {
+  if (v === undefined || v === null || v === "") return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+};
+
+// @desc   Fill all 7 days with real dishes within the calorie goal, budget
+//         and diet. Creates a new plan, or refills an existing one (planId).
+//         A full week earns the meal-plan reward points automatically.
+// @route  POST /api/meal-planner/generate
+// @access Private (user)
+export const generateMealPlan = asyncHandler(async (req, res) => {
+  const { planId, name, slots: rawSlots, diet: rawDiet, useAI } = req.body;
+
+  // Existing plan to refill?
+  let plan = null;
+  if (planId) {
+    assertValidId(planId, res);
+    plan = await MealPlan.findOne({ _id: planId, user: req.user._id });
+    if (!plan) {
+      res.status(404);
+      throw new Error("Meal plan not found");
+    }
+  }
+
+  const dailyCalorieTarget = Math.round(
+    toNumber(req.body.dailyCalorieTarget, plan?.dailyCalorieTarget || req.user.dailyCalorieGoal || 2000)
+  );
+  const budgetPerDay = Math.round(toNumber(req.body.budgetPerDay, plan?.budgetPerDay || 0));
+  if (dailyCalorieTarget < 500 || dailyCalorieTarget > 10000) {
+    res.status(400);
+    throw new Error("Daily calorie target must be between 500 and 10000 kcal");
+  }
+  if (budgetPerDay < 0 || budgetPerDay > 100000) {
+    res.status(400);
+    throw new Error("Budget per day must be between 0 and 100000");
+  }
+
+  const slots = Array.isArray(rawSlots) && rawSlots.length
+    ? PLAN_SLOTS.filter((s) => rawSlots.includes(s))
+    : ["breakfast", "lunch", "dinner", "snack"];
+  if (!slots.length) {
+    res.status(400);
+    throw new Error("Pick at least one meal (breakfast, lunch, dinner or snack)");
+  }
+
+  // Diet: what was sent, else the user's saved preferences. Allergies always apply.
+  const diet = (Array.isArray(rawDiet) ? rawDiet : req.user.dietaryPreferences || []).filter((d) =>
+    DIETARY_PREFERENCES.includes(d)
+  );
+  const allergies = req.user.allergies || [];
+
+  // Per-day overrides already set on an existing plan are respected
+  const dayOverride = (day) => plan?.days?.find((d) => d.dayOfWeek === day);
+  const targets = PLAN_DAYS.map((d) => dayOverride(d)?.calorieTarget || dailyCalorieTarget);
+  const budgets = PLAN_DAYS.map((d) => dayOverride(d)?.budgetTarget || budgetPerDay);
+
+  // Real, orderable dishes with nutrition data
+  const restaurants = await Restaurant.find({ status: "approved", isActive: true }).select("cuisineTypes").lean();
+  const restaurantsById = new Map(restaurants.map((r) => [String(r._id), r]));
+  const dishFilter = {
+    restaurant: { $in: [...restaurantsById.keys()] },
+    isAvailable: true,
+    price: { $gt: 0 },
+    "nutrition.calories": { $gt: 0 },
+  };
+  if (diet.length) dishFilter.dietaryTags = { $all: diet };
+  if (allergies.length) dishFilter.allergens = { $nin: allergies };
+  const dishes = await Dish.find(dishFilter)
+    .select("name description price category nutrition restaurant dietaryTags")
+    .limit(3000)
+    .lean();
+
+  let result;
+  try {
+    result = await generateWeek({ dishes, restaurantsById, slots, targets, budgets, diet, useAI: useAI !== false });
+  } catch (err) {
+    res.status(err.statusCode || 500);
+    throw err;
+  }
+
+  const days = result.week.map((w) => ({
+    dayOfWeek: w.dayOfWeek,
+    calorieTarget: dayOverride(w.dayOfWeek)?.calorieTarget || 0,
+    budgetTarget: dayOverride(w.dayOfWeek)?.budgetTarget || 0,
+    meals: w.picks.map((p) => ({ dish: p.dish._id, mealSlot: p.slot })),
+  }));
+
+  if (plan) {
+    plan.days = days;
+    plan.dailyCalorieTarget = dailyCalorieTarget;
+    plan.budgetPerDay = budgetPerDay;
+    await plan.save();
+  } else {
+    const label = typeof name === "string" && name.trim() ? name.trim().slice(0, 100) : `AI week · ${dhakaDateStr()}`;
+    plan = await MealPlan.create({ user: req.user._id, name: label, dailyCalorieTarget, budgetPerDay, days });
+  }
+
+  // M3-7 — a full week pays the meal-plan points (premium; once a week)
+  const reward = await rewardCompletedWeek(plan, req.user._id);
+
+  const daysOnTarget = result.week.filter((w) => w.fits).length;
+  res.status(planId ? 200 : 201).json({
+    success: true,
+    plan,
+    pointsAwarded: reward?.points || 0,
+    summary: {
+      source: result.source,
+      aiDays: result.aiDays,
+      daysOnTarget,
+      avgCalories: Math.round(result.week.reduce((s, w) => s + w.kcal, 0) / 7),
+      avgCost: Math.round(result.week.reduce((s, w) => s + w.cost, 0) / 7),
+      diet,
+      allergiesExcluded: allergies,
+      slots,
+      dishesConsidered: dishes.length,
+    },
+  });
 });

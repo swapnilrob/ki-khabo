@@ -3,9 +3,19 @@ import { Link } from "react-router-dom";
 import { fetchMyOrders, cancelOrder as apiCancel, acceptReschedule as apiAccept } from "../api/orders";
 import AppLayout from "../components/AppLayout";
 import { Badge } from "../components/ui";
+import { useSocketEvent, useSocketConnected } from "../realtime/socket";
+import LiveBadge from "../components/LiveBadge";
 import "../styles/orders.css";
 
 const STATUS_VARIANT = { pending: "neutral", approved: "success", rejected: "danger", rescheduled: "info", completed: "success", cancelled: "neutral" };
+
+const LIVE_TEXT = {
+  approved: "your order was approved ✅",
+  rejected: "your order was rejected",
+  rescheduled: "a new time was proposed",
+  completed: "your order is completed 🎉",
+  cancelled: "cancelled",
+};
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
 const fmtDateTime = (d) => d ? new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
@@ -16,6 +26,8 @@ export default function MyOrders() {
   const [statusFilter, setStatusFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState({ text: "", type: "" });
+  const [liveId, setLiveId] = useState(null); // card that just changed (highlight)
+  const live = useSocketConnected();
 
   // (Re)loads the list. The spinner is switched on by whoever changes the
   // filters, so this can run inside an effect without a synchronous setState.
@@ -34,6 +46,21 @@ export default function MyOrders() {
 
   const flash = (text, type = "success") => { setMsg({ text, type }); setTimeout(() => setMsg({ text: "", type: "" }), 3000); };
 
+  // ── Live order tracking: the restaurant approved / completed / … ──
+  useSocketEvent("order:updated", (u) => {
+    const known = orders.find((o) => o._id === u._id);
+    if (!known) return load();
+    // Cancelling / accepting a new time are the user's own actions — no toast
+    const ownAction = u.status === "cancelled" || (known.status === "rescheduled" && u.status === "approved");
+    if (known.status !== u.status && !ownAction) {
+      flash(`${known.restaurant?.businessName || "Restaurant"}: ${LIVE_TEXT[u.status] || `now ${u.status}`}`, u.status === "rejected" ? "error" : "success");
+    }
+    setOrders((prev) => prev.map((o) => (o._id === u._id ? { ...o, ...u } : o)));
+    setLiveId(u._id);
+    setTimeout(() => setLiveId((id) => (id === u._id ? null : id)), 2500);
+    if (statusFilter && statusFilter !== u.status) load(); // it left the filtered list
+  });
+
   const handleCancel = async (id) => {
     if (!window.confirm("Cancel this order?")) return;
     try { await apiCancel(id); flash("Order cancelled"); load(); }
@@ -48,7 +75,9 @@ export default function MyOrders() {
   return (
     <AppLayout>
       <h2 className="kk-page-title">My Orders & Reservations</h2>
-      <p className="kk-page-subtitle">Track the status of everything you've placed.</p>
+      <p className="kk-page-subtitle">
+        Track the status of everything you've placed. <LiveBadge on={live} />
+      </p>
 
       {msg.text && <div className={`kk-order-toast kk-order-toast--${msg.type}`}>{msg.text}</div>}
 
@@ -75,7 +104,7 @@ export default function MyOrders() {
         <div className="kk-order-empty">No orders yet. <Link to="/discover" style={{ color: "var(--kk-orange)" }}>Discover restaurants →</Link></div>
       ) : (
         orders.map((o) => (
-          <div key={o._id} className="kk-order-card">
+          <div key={o._id} className={`kk-order-card${liveId === o._id ? " kk-order-card--live" : ""}`}>
             <div className="kk-order-card__header">
               <div>
                 <div className="kk-order-card__title">{o.restaurant?.businessName || "Restaurant"}</div>

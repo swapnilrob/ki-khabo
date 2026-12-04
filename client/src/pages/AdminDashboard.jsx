@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import api from "../api/axios";
 import AppLayout from "../components/AppLayout";
 import { Card, Badge } from "../components/ui";
+import AdminCharts from "../components/AdminCharts";
 import "./AdminDashboard.css";
 
 const TABS = [
@@ -163,6 +164,7 @@ export default function AdminDashboard() {
           <Card className="kk-stat-card"><span className="kk-stat-card__val">{stats.rejectedRestaurants}</span><span className="kk-stat-card__label">Rejected</span></Card>
         </div>
       )}
+      {tab === "overview" && <AdminCharts />}
 
       {/* ════════ RESTAURANTS ════════ */}
       {tab === "restaurants" && (

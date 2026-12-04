@@ -9,6 +9,8 @@ import { deleteSocialFor } from "../utils/socialEngagement.js";
 import { reversePoints } from "./rewardController.js";
 import Dish from "../models/Dish.js";
 import Order from "../models/Order.js";
+import Subscription from "../models/Subscription.js";
+import { dhakaDateStr, dhakaDayStart, addDays } from "../utils/dhakaTime.js";
 
 
 // @desc   Platform overview stats
@@ -37,6 +39,94 @@ export const getStats = asyncHandler(async (req, res) => {
       pendingRestaurants: pending,
       approvedRestaurants: approved,
       rejectedRestaurants: rejected,
+    },
+  });
+});
+
+// Same rule as the owner analytics (M3-3): approved + completed food orders
+const REVENUE_STATUSES = ["approved", "completed"];
+const RANGE_DAYS = [7, 30, 90];
+
+// @desc   Daily charts — orders, revenue and new sign-ups per Dhaka day
+// @route  GET /api/admin/stats/timeseries?days=30
+export const getTimeseries = asyncHandler(async (req, res) => {
+  const days = RANGE_DAYS.includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const today = dhakaDateStr();
+  const firstDay = addDays(today, -(days - 1));
+  const since = dhakaDayStart(firstDay);
+  // Group by calendar day in Bangladesh, not UTC
+  const dayKey = { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "Asia/Dhaka" } };
+
+  const [orders, users, subs] = await Promise.all([
+    Order.aggregate([
+      { $match: { createdAt: { $gte: since } } },
+      {
+        $group: {
+          _id: dayKey,
+          orders: { $sum: { $cond: [{ $eq: ["$type", "order"] }, 1, 0] } },
+          reservations: { $sum: { $cond: [{ $eq: ["$type", "reservation"] }, 1, 0] } },
+          revenue: {
+            $sum: {
+              $cond: [
+                { $and: [{ $eq: ["$type", "order"] }, { $in: ["$status", REVENUE_STATUSES] }] },
+                "$totalAmount",
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ]),
+    User.aggregate([
+      { $match: { createdAt: { $gte: since }, role: { $in: ["user", "owner"] } } },
+      {
+        $group: {
+          _id: dayKey,
+          users: { $sum: { $cond: [{ $eq: ["$role", "user"] }, 1, 0] } },
+          owners: { $sum: { $cond: [{ $eq: ["$role", "owner"] }, 1, 0] } },
+        },
+      },
+    ]),
+    Subscription.aggregate([
+      { $match: { createdAt: { $gte: since } } },
+      { $group: { _id: dayKey, subscriptionRevenue: { $sum: "$amount" } } },
+    ]),
+  ]);
+
+  const byDay = (rows) => new Map(rows.map((r) => [r._id, r]));
+  const o = byDay(orders);
+  const u = byDay(users);
+  const sb = byDay(subs);
+
+  // Every day in the range, zeros included, so the charts have no gaps
+  const series = [];
+  for (let i = 0; i < days; i++) {
+    const date = addDays(firstDay, i);
+    series.push({
+      date,
+      orders: o.get(date)?.orders || 0,
+      reservations: o.get(date)?.reservations || 0,
+      revenue: Math.round(o.get(date)?.revenue || 0),
+      subscriptionRevenue: Math.round(sb.get(date)?.subscriptionRevenue || 0),
+      newUsers: u.get(date)?.users || 0,
+      newOwners: u.get(date)?.owners || 0,
+    });
+  }
+
+  const sum = (k) => series.reduce((s, d) => s + d[k], 0);
+  res.json({
+    success: true,
+    days,
+    from: firstDay,
+    to: today,
+    series,
+    totals: {
+      orders: sum("orders"),
+      reservations: sum("reservations"),
+      revenue: sum("revenue"),
+      subscriptionRevenue: sum("subscriptionRevenue"),
+      newUsers: sum("newUsers"),
+      newOwners: sum("newOwners"),
     },
   });
 });

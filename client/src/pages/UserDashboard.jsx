@@ -6,6 +6,7 @@ import "./UserDashboard.css";
 
 const MAIN_FEATURES = [
   { to: "/discover",           icon: "🔍", label: "Discover & Search",     desc: "Find restaurants nearby" },
+  { to: "/discover#ask",       icon: "✨", label: "Chat to Order",          desc: "Say it, we build the cart" },
   { to: "/app/recommendations", icon: "🎯", label: "Recommendations",      desc: "Dishes picked for you" },
   { to: "/app/health",         icon: "📊", label: "Health Dashboard",      desc: "Track your daily nutrition" },
   { to: "/app/meal-planner",   icon: "📋", label: "Meal Planner",          desc: "Plan your weekly meals" },

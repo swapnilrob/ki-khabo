@@ -88,6 +88,13 @@ Ki Khabo is a comprehensive food discovery and ordering platform built for the D
 - Premium subscription via Stripe (200 BDT/month or 2,000 BDT/year)
 - Loyalty reward points redeemable as subscription discounts
 
+### Showcase features
+- **Chat to order** — type *"something spicy under ৳300 and 600 kcal near Gulshan"* into one box on Discover. Groq (with a rules fallback) reads budget, calories, Dhaka area, taste, cuisine and diet, then builds a cart from real menu items or fills in the Discover filters. Allergens are always left out.
+- **AI weekly meal plan** — one button fills all 7 days from real dishes inside the calorie goal, budget and diet. The AI proposes the week; any day that misses the numbers is fixed by an optimizer. A full week earns the meal-plan reward points automatically.
+- **Live order tracking** — Socket.io pushes order status changes (approve, reject, complete, cancel…) and new notifications to both the customer and the restaurant the moment they happen.
+- **Installable app (PWA)** — manifest, icons and a service worker; "Install app" appears in the navbar on supported browsers (Share → Add to Home Screen on iPhone).
+- **Admin activity charts** — daily orders, revenue and new sign-ups for the last 7 / 30 / 90 days (Bangladesh days).
+
 ---
 
 ## Project Structure
@@ -230,6 +237,7 @@ Open `http://localhost:5173` in your browser.
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/stats` | Platform overview (user counts, pending restaurants) |
+| `GET` | `/stats/timeseries?days=30` | Daily orders, revenue and new users (7, 30 or 90 days) |
 | `GET` | `/restaurants?status=pending` | List restaurants, optionally filtered by status |
 | `PATCH` | `/restaurants/:id/status` | Approve or reject a restaurant application |
 | `PATCH` | `/restaurants/:id/toggle-active` | Deactivate / reactivate a restaurant |
@@ -237,6 +245,24 @@ Open `http://localhost:5173` in your browser.
 | `PATCH` | `/users/:id/toggle-active` | Deactivate / reactivate a user account |
 | `GET` | `/settings` | Read platform settings (pricing, reward rates) |
 | `PUT` | `/settings` | Update platform settings |
+
+### Chat to order — `/api/order-chat`
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/` | User | `{ message }` → understood filters, a ready cart, other matching dishes and Discover filters |
+
+Discover (`GET /api/discover/restaurants`) also accepts `maxPrice`, `maxKcal`, `spicy=1` and `area=Gulshan`.
+
+### Meal planner — `/api/meal-planner`
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/generate` | User | AI weekly plan. Body: `dailyCalorieTarget`, `budgetPerDay`, `slots`, optional `planId` to refill a plan |
+
+### Live updates (Socket.io)
+
+The API server also accepts Socket.io connections on the same URL, authenticated with the login JWT (`auth: { token }`). Events: `order:new`, `order:updated`, `notification:new`.
 
 ### Restaurants — `/api/restaurants`
 

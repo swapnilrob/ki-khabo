@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { fetchNotifications, markAsRead, markAllAsRead } from "../api/notifications";
+import { useSocketEvent } from "../realtime/socket";
 import "./NotificationBell.css";
 
 export default function NotificationBell() {
@@ -20,6 +21,14 @@ export default function NotificationBell() {
   };
 
   useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, []);
+
+  // Live: a new notification arrives over the socket the moment it's created
+  useSocketEvent("notification:new", (n) => {
+    if (!n?._id) return;
+    setNotifications((prev) => (prev.some((x) => x._id === n._id) ? prev : [n, ...prev]));
+    setUnread((u) => u + 1);
+    setNow(Date.now());
+  });
 
   useEffect(() => {
     const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
